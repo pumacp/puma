@@ -109,12 +109,10 @@ def render() -> None:
     if pd.isna(input_text) or input_text == "":
         st.info(
             "ℹ️ **Input text not persisted for this dataset.**\n\n"  # noqa: RUF001 -- intentional Unicode glyph for UI typography
-            "The current `triage_jira` dataset records only `instance_id` and "
-            "`gold_label` — not the original ticket description. The view below "
-            "shows the model's prediction, ground truth, parser output, and "
-            "(when available) logprob-derived confidence.\n\n"
-            "Persisting full ticket text for instance-level traceability is "
-            "tracked as future work (see `docs/known_debt.md` D22)."
+            "Runs made before D22 was fixed stored only `instance_id` and "
+            "`gold_label`. A new run of the same instances fills the text in. "
+            "The view below shows the model's prediction, ground truth, parser output, and "
+            "(when available) logprob-derived confidence."
         )
     else:
         st.markdown("**Input text:**")

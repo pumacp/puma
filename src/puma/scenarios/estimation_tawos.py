@@ -1,5 +1,6 @@
 """Estimation scenario: story-point regression on TAWOS issues."""
 
+import hashlib
 import json
 import logging
 import os
@@ -37,6 +38,8 @@ DETERMINISTIC_OPTIONS = {
     "seed": ESTIMATION_SEED,
     "num_predict": 50,
 }
+
+_TEXT_FIELDS = ("title", "description")
 
 FIBONACCI_SERIES = [1, 2, 3, 5, 8, 13, 21]
 
@@ -109,7 +112,8 @@ def parse_story_points(response: str) -> float | None:
         value = float(numbers[0])
         if value in FIBONACCI_SERIES:
             return value
-        closest = min(FIBONACCI_SERIES, key=lambda x: abs(x - value))
+        # float, so that a label has one string form ("3.0") however it was reached.
+        closest = float(min(FIBONACCI_SERIES, key=lambda x: abs(x - value)))
         return closest if abs(closest - value) <= 1 else value
     except ValueError:
         return None
@@ -239,3 +243,15 @@ class EstimationTawosScenario(Scenario):
 
     def gold_label(self, instance: dict[str, Any]) -> float:
         return float(instance.get("story_points", 0))
+
+    def instance_id(self, instance: dict[str, Any]) -> str:
+        # TAWOS rows have no issue key. The row number (story_id) alone would
+        # collide between dataset versions, and the text alone repeats in a few
+        # rows, so both are hashed.
+        fields = [str(instance.get(k, "")) for k in ("story_id", "project_key", *_TEXT_FIELDS)]
+        digest = hashlib.sha256(json.dumps(fields).encode("utf-8")).hexdigest()
+        return f"tawos-{digest[:16]}"
+
+    def source_id(self, instance: dict[str, Any]) -> str:
+        # The project is kept because the per-project baseline of H2 needs it (D44).
+        return f"{instance.get('project_key', '')}/{self.instance_id(instance)}"

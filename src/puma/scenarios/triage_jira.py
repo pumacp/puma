@@ -92,6 +92,9 @@ class TriageJiraScenario(Scenario):
     def gold_label(self, instance: dict[str, Any]) -> str:
         return str(instance.get("priority", ""))
 
+    def instance_id(self, instance: dict[str, Any]) -> str:
+        return str(instance["issue_key"])
+
 
 class TriageEvaluator:
     def __init__(self, model: str = MODEL_NAME) -> None:
