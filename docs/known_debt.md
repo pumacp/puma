@@ -45,12 +45,12 @@ recommended phase for resolution.
 |----|-------------|--------|----------------|-------------------|
 | D16 | `gemma4:e4b` and `gemma4:26b-a4b` have unverified `gguf_size_gb` values (not cached locally). Same root cause as F8 (MoE effective vs total params) is plausible. **Reinforced by D18 evidence**: even if sizes are correct, gemma4 family appears to have parser incompatibility on `gpu-entry` | Phase B.1.5 | Either pull and verify on hardware where gemma4:e4b can fit (gpu-mid or higher) and verify parser works there; or systematically remove gemma4 family from `gpu-entry` `profiles_compatible[]` | Phase B in upper-tier hardware; or short-term: catalog cleanup |
 | D2 | `adaptation.cot` field declared in `runspec.py:25` but inert. CoT behavior is activated only via the separate `zero-shot-cot` strategy, not via the field | Phase A.0 | Decide between (a) wire the field to actually toggle CoT independently, (b) remove the field as misleading, or (c) document as alias of `strategy=zero-shot-cot` | Phase D or E |
-| D5 | Cold-vs-warm reproducibility characterization is in CHANGELOG but not in user-facing documentation | Phase A.0 | Add reproducibility section to user-facing `docs/` covering when bit-exact reproducibility holds and how to interpret deviations | Phase E |
+| ~~D5~~ | ~~Cold-vs-warm reproducibility characterization is in CHANGELOG but not in user-facing documentation~~ — **CLOSED 2026-12-24**: `docs/user_guide.md`, section 6, "Reproducibility between runs" | Phase A.0 | Implemented | Maintenance after v4.0.1 |
 | D3 | Investigate Ollama runtime flags and CUDA workspace configuration for stricter determinism | Phase A.0 | Research `OLLAMA_LLM_LIBRARY`, `CUBLAS_WORKSPACE_CONFIG`, `CUDA_LAUNCH_BLOCKING` and document recommended setup for maximum reproducibility | Phase E |
 | ~~D6~~ | ~~Timestamp columns in ORM models use Python-side defaults, not database-side `server_default`~~ — **CLOSED in Sprint 1**: Alembic migration `0002_server_default_timestamps` adds `server_default=func.now()` to `runs.started_at`, `metrics.computed_at`, `emissions.recorded_at`; ORM updated; AC-11 test added | Phase A.1 | Implemented | Sprint 1 |
 | ~~D1~~ | ~~`--validate-baseline` CLI flag declared in earlier specifications but not implemented~~ — **CLOSED in Sprint 1**: added `puma validate-baseline` subcommand with `--spec`, `--expected-f1`, `--tolerance`, `--db`, `--ollama-host` options; 3 TDD tests with monkeypatched runner | Phase A.0 | Implemented | Sprint 1 |
-| D19 | `fairness` metric family is scaffolding only in v2.0.0; the CHANGELOG already discloses this as future work | Phase A.8 | Implement bias-related perturbations (`gender_swap`, `dialect`) and corresponding metrics | Phase D |
-| D20 | Laptop thermal characteristics may bias `duration_s` and energy measurements during sustained sweeps. **Empirical evidence from B.3**: `mistral:7b` showed 10–18× duration variance across 3 scenarios on the same hardware (129 s vs 1377 s vs 2299 s) consistent with thermal throttling or memory pressure transients | Hardware audit + B.3 sweep evidence | (a) Document expected behavior in CHANGELOG and `docs/HARDWARE.md`, (b) consider running sweeps in chunks with cooldown intervals, (c) require AC power for sweep runs (not battery) | Future Phase B re-runs; document in B.4 analysis |
+| ~~D19~~ | ~~`fairness` metric family is scaffolding only in v2.0.0; the CHANGELOG already discloses this as future work~~ — **CLOSED 2026-12-24**: the `gender_swap` and `dialect` perturbations and the bias analysis exist. Their coverage is limited to those perturbations and does not certify fairness | Phase A.8 | Implemented | Maintenance after v4.0.1 |
+| ~~D20~~ | ~~Laptop thermal characteristics may bias `duration_s` and energy measurements during sustained sweeps. **Empirical evidence from B.3**: `mistral:7b` showed 10–18× duration variance across 3 scenarios on the same hardware (129 s vs 1377 s vs 2299 s) consistent with thermal throttling or memory pressure transients~~ — **CLOSED 2026-12-24**: expected behaviour and precautions are documented in `docs/HARDWARE.md` | Hardware audit + B.3 sweep evidence | Implemented | Maintenance after v4.0.1 |
 
 ### Low (cosmetic, process, or non-blocking)
 
@@ -62,8 +62,8 @@ recommended phase for resolution.
 | D11 | Git history prior to commit `1abd831` contains references to internal operational documents (now relocated to `docs/internal/`, gitignored) | Phase A.9 | DECIDED-NO-ACTION. Rewriting history with `git filter-repo` would break clones and any references to specific commits in academic memoria; disproportionate for non-artifact documents | (closed by decision) |
 | ~~D13~~ | ~~`scripts/download_datasets.py` is mis-named: it processes a local SQL zip dump, not downloads anything~~ — **CLOSED in Sprint 1**: renamed to `scripts/prepare_datasets.py`; references updated across `src/puma/datasets/tawos.py`, `data/README.md`, `docs/user_guide.md`, `docs/troubleshooting.md` | Phase A.7 | Renamed | Sprint 1 |
 | D14 | No automated fetch path for the upstream TAWOS SQL dump | Phase A.7 | Investigate UCL repository API or Zenodo alternative mirror; add fetch step with checksum verification to `scripts/` | Future feature |
-| D22 | Synthetic `triage_jira` dataset persists only `instance_id` and `gold_label`; original ticket descriptions (`input_text`) are empty in the `instances` table. Limits instance-level inspectability in dashboard drill-down views but does not affect evaluation metrics. Surfaced during Sprint 4 S4.3.0 when JOIN-eing `predictions ⋈ instances` to fix the silent `gold_label` lookup bug in two views; the JOIN itself works but the joined `input_text` column is empty in 200/200 rows of the active dataset | Sprint 4 S4.3.0 dashboard integration | Modify `scripts/create_jira_data.py` to populate `input_text` with original ticket descriptions; re-ingest dataset; re-run baseline to verify reproducibility holds (F1 should remain 0.5867 ± 0.01 if the prompt template was already using a placeholder for the input) | Future data pipeline enhancement, before next major dataset refresh |
-| ~~D18-cleanup~~ | ~~`pyproject.toml` has `version = "2.0.0-dev"` which causes the published wheel to be named `puma-2.0.0.dev0-py3-none-any.whl` instead of `puma-2.0.0-py3-none-any.whl`~~ — **PARTIALLY CLOSED in Sprint 1**: bumped `2.0.0-dev` → `2.1.0-dev` (development now targets next minor). Full versioning policy (bump to clean string before tag, bump to next `-dev` after) deferred to release-process documentation in Phase E | Phase A.7 observation | Bumped | Sprint 1 (partial) |
+| ~~D22~~ | ~~Synthetic `triage_jira` dataset persists only `instance_id` and `gold_label`; original ticket descriptions (`input_text`) are empty in the `instances` table. Limits instance-level inspectability in dashboard drill-down views but does not affect evaluation metrics. Surfaced during Sprint 4 S4.3.0 when JOIN-eing `predictions ⋈ instances` to fix the silent `gold_label` lookup bug in two views; the JOIN itself works but the joined `input_text` column is empty in 200/200 rows of the active dataset~~ — **CLOSED 2026-12-24**: PR #96. The recorded cause was wrong: the CSV does contain the text, but the runner always stored an empty `input_text`. Runs now store it, and existing rows are filled in by the next run that uses them | Sprint 4 S4.3.0 dashboard integration | Implemented | Maintenance after v4.0.1 |
+| ~~D18-cleanup~~ | ~~`pyproject.toml` has `version = "2.0.0-dev"` which causes the published wheel to be named `puma-2.0.0.dev0-py3-none-any.whl` instead of `puma-2.0.0-py3-none-any.whl`~~ — **CLOSED in Sprint 1**: bumped `2.0.0-dev` → `2.1.0-dev` (development now targets next minor). Full versioning policy (bump to clean string before tag, bump to next `-dev` after) deferred to release-process documentation in Phase E | Phase A.7 observation | Bumped | Sprint 1 (partial) |
 
 ### D23 — Verifier Space algorithmic mismatch with the client (since v3.0.0)
 
@@ -316,7 +316,12 @@ the regression test that would have caught D24/D25/D26 immediately.
 
 ### D29 — Estimation predictions-hash run-to-run nondeterminism (since v3.0.0)
 
-**Status:** TRACKED — defer to post-v4.0.0 schema-decision sprint (alongside D23).
+**Status:** RESOLVED by PR #96 (2026-12-24). The recorded root cause was
+incomplete: `estimation_tawos` and `prioritization_jira` gave every instance a
+random UUID in each run, and `instance_id` is part of the hash, so normalising
+labels alone would not have fixed it. Ids are now derived from the content and
+story-point labels have a single form (`3.0`). Hashes of earlier runs of these
+two scenarios cannot be reproduced; metrics are unaffected.
 **Discovered:** Sprint 12 / S12.7b determinism oracle check (2026-05-26).
 
 **Finding.** Three independent runs of the canonical estimation baseline on
@@ -455,6 +460,12 @@ re-measure; (3) if the shift persists as a stable environment property, re-pin
 the canonical estimation MAE reference (with its supporting run set) and update
 the reproducibility docs (D5). Until then, the estimation MAE gate must be
 interpreted against the current runtime, not the historical `5.7150`.
+
+**Update 2026-12-24.** The runs stored in the maintainer's databases show three
+values for this baseline, not a single shift: 5.7150 (26 runs), 6.3150 (23) and
+4.7250 (1). 6.3150 already appears on 2026-05-16, before this entry was opened.
+No single value should be used as the reference until D3 is addressed; the cause
+is still not demonstrated.
 
 **Scope note.** Does not block S12.9 (read-only discovery, no inference path);
 recorded here so the failing MAE gate during S12.9 re-validation is traceable
@@ -885,7 +896,8 @@ zero_shot) with "verified" shown as `self-attested`.
 
 ### D47 — D39's description of leaderboard filtering is inaccurate (since post-Sprint-12)
 
-**Status:** OPEN (documentation) — owner: maintainer. Target: v4.0.1 / patch sprint.
+**Status:** RESOLVED (documentation, 2026-12-24): record only. The D39 entry is kept as
+written; D46 fixed the verification column.
 **Discovered:** Sprint 12 community diagnostic.
 
 **File.** This file — the **D39** entry.
@@ -1121,7 +1133,7 @@ fields and 77.0.1 accepts them. The wheel installs in a fresh venv, and
 
 ### D52 — Erratum to D38: the proposed action tag `v1.3.0` does not exist (documentation)
 
-**Status:** OPEN (documentation) — owner: maintainer. Target: v4.0.1 / patch sprint.
+**Status:** RESOLVED (documentation, 2026-12-24): record only. The action was fixed under D38.
 **Discovered:** Post-v4.0.0 maintenance review (2026-10-31).
 
 **File.** This file — the **D38** entry (resolution path), left unchanged.
@@ -1135,7 +1147,8 @@ fields and 77.0.1 accepts them. The wheel installs in a fresh venv, and
 
 ### D53 — Erratum to D39: the instruction to re-run verification on the inaugural submission is withdrawn (documentation)
 
-**Status:** OPEN (documentation) — owner: maintainer. Target: v4.0.1 / patch sprint.
+**Status:** RESOLVED (documentation, 2026-12-24): record only. The inaugural submission was
+not modified.
 **Discovered:** Post-v4.0.0 maintenance review (2026-10-31).
 
 **File.** This file — the **D39** entry (resolution path), left unchanged.
@@ -1151,7 +1164,8 @@ corpus, and `"verified"` is not a value schema v1.0.0 defines for
 
 ### D54 — Erratum to D47: the leaderboard shows no rows because of a dataset load failure, not filtering (documentation)
 
-**Status:** OPEN (documentation) — owner: maintainer. Target: v4.0.1 / patch sprint.
+**Status:** RESOLVED (documentation, 2026-12-24): record only. The dataset load was fixed
+under D46 and the public Space shows the inaugural row.
 **Discovered:** Post-v4.0.0 maintenance review (2026-10-31).
 
 **File.** This file — the **D47** entry, left unchanged.
@@ -1167,7 +1181,8 @@ page.
 
 ### D55 — Errata to `docs/first-submission.md` (documentation; original text unchanged)
 
-**Status:** OPEN (documentation) — owner: maintainer. Target: v4.0.1 / patch sprint.
+**Status:** RESOLVED (documentation, 2026-12-24): the four corrections are applied in
+`docs/first-submission.md`.
 **Discovered:** Post-v4.0.0 maintenance review (2026-10-31).
 
 **File.** `docs/first-submission.md`, delivered with v4.0.0 and left unchanged.
@@ -1236,7 +1251,9 @@ above are unchanged.
 
 ### D58 — `docs/security.md` describes PyPI publishing as OIDC trusted publishing; the workflow uses an API token (documentation)
 
-**Status:** OPEN (documentation) — owner: maintainer. Target: next patch.
+**Status:** RESOLVED (documentation, 2026-12-24): `docs/security.md` now describes token
+authentication. Moving to trusted publishing remains recommended and needs a
+change in the PyPI project settings.
 **Discovered:** v4.0.1 release preparation (2026-11-02).
 
 **Files.** `docs/security.md:50` and `docs/security.md:244`;
@@ -1267,8 +1284,8 @@ document is unchanged by this entry.
 
 ### D59 — Erratum: the Trivy scan covers one image, on tag pushes only, with unfixed CVEs ignored (documentation)
 
-**Status:** OPEN (documentation) — owner: maintainer. Target: documentation
-revision (next docs version).
+**Status:** RESOLVED (documentation, 2026-12-24): `docs/security.md` states the scope of the
+scan.
 **Discovered:** Read-only review of the security documentation (2026-11-02).
 **Decision 2026-11-02:** deferred; revisit when the documentation is revised.
 
@@ -1290,8 +1307,9 @@ from the v4.0.0 run). Scanning the Compose images is not planned.
 
 ### D60 — Erratum: CI workflow names and the scope of mypy strict (documentation)
 
-**Status:** OPEN (documentation) — owner: maintainer. Target: documentation
-revision (next docs version).
+**Status:** RESOLVED (documentation, 2026-12-24): `docs/technical_reference.md` and
+`docs/development-workflow.md` state the real scope of mypy strict. No current
+page of this repository names the missing workflows.
 **Discovered:** Read-only review of the CI documentation (2026-11-02).
 **Decision 2026-11-02:** deferred; revisit when the documentation is revised.
 
@@ -1337,8 +1355,9 @@ Re-verifying modified submissions is not planned.
 
 ### D62 — Erratum: submissions are not signed and the schema check is not an enforced pre-merge gate (documentation)
 
-**Status:** OPEN (documentation) — owner: maintainer. Target: documentation
-revision (next docs version).
+**Status:** OPEN (documentation) — owner: maintainer. The README of this
+repository no longer says that the hash is signed (2026-12-24). The passages in
+`pumacp/puma-community` remain.
 **Discovered:** Read-only review of `pumacp/puma-community` (2026-11-02).
 **Decision 2026-11-02:** deferred; revisit when the documentation is revised.
 
@@ -1361,8 +1380,9 @@ signatures is not planned.
 
 ### D63 — Erratum: the "9-check programmatic validation pipeline" has three rejecting checks (documentation)
 
-**Status:** OPEN (documentation) — owner: maintainer. Target: documentation
-revision (next docs version).
+**Status:** RESOLVED (documentation, 2026-12-24): erratum added to
+`docs/sprint12-retrospective.md`. The `[4.0.0]` changelog entry is kept as
+published; this entry corrects it.
 **Discovered:** Read-only review of `pumacp/puma-community` (2026-11-02).
 **Decision 2026-11-02:** deferred; revisit when the documentation is revised.
 
@@ -1421,8 +1441,9 @@ documentation is revised.
 
 ### D65 — Backlog: documented `PUMA_` environment variables that the code does not read (documentation)
 
-**Status:** OPEN (documentation) — owner: maintainer. Target: documentation
-revision (next docs version).
+**Status:** OPEN (documentation) — owner: maintainer. The table of variables is
+not in this repository. PR #95 removes the unused `PUMA_OLLAMA_HOST` from
+`start_puma.sh` and CI.
 **Discovered:** Audit of `src/puma/` against the project's documented table of
 `PUMA_` environment variables (2026-11-03).
 
@@ -1463,8 +1484,8 @@ from the table, then align the documentation with the implemented set.
 
 ### D66 — Note: D42 resolution behaviour for installed wheels (documentation)
 
-**Status:** OPEN (documentation) — owner: maintainer. Target: documentation
-revision (next docs version).
+**Status:** RESOLVED (documentation, 2026-12-24): described in `docs/user_guide.md`,
+section 10.
 **Discovered:** D42 merge to `develop` (`be68d4b`, 2026-11-02).
 
 **Files.** `src/puma/resources.py`, `src/puma/storage/db.py`, `setup.py`,
@@ -1486,8 +1507,7 @@ the D42 entry above when that revision lands.
 
 ### D67 — Erratum: `docs/security.md` line 182 names the bandit HIGH threshold flag as `-l` (documentation)
 
-**Status:** OPEN (documentation) — owner: maintainer. Target: documentation
-revision (next docs version).
+**Status:** RESOLVED (documentation, 2026-12-24): corrected in `docs/security.md`.
 **Discovered:** Review of `docs/security.md` against `.github/workflows/bandit.yml`
 (2026-11-03).
 
@@ -1503,7 +1523,8 @@ revised.
 
 ### D68 — `puma db migrate` with the default `--db` fails in a working directory without `data/` (since v2.x)
 
-**Status:** OPEN — owner: maintainer. Target: next patch.
+**Status:** RESOLVED by PR #95 (2026-12-24): the `db` commands create the parent
+directory of the database, with tests in `tests/cli/test_db_commands.py`.
 **Discovered:** D42 verification from a wheel-only install (2026-11-03).
 
 **Files.** `src/puma/cli.py` (`db_migrate`, `db_downgrade`, `db_history`),
@@ -1558,6 +1579,67 @@ installed only the requirements files, so the puma console script was
 missing (test_e2e_publication.py; test_publication_demo.py through
 scripts/publication_demo.sh); test_runner_ece.py hard-coded the Compose
 hostname http://puma_ollama:11434, which does not resolve on the runner.
+
+### D71 — Run-spec fields and strategies that the runner accepts but does not apply (since v2.x)
+
+**Status:** OPEN — owner: maintainer. Target: v4.1.0, together with D2.
+**Discovered:** Maintenance review (2026-12-24).
+
+**Files.** `src/puma/orchestrator/runspec.py`, `src/puma/orchestrator/runner.py`,
+`src/puma/adaptation/strategies.py`.
+
+**Finding.** `repeat` and `inference.format` validate but have no effect. The
+`self-consistency` strategy makes one call per instance and never votes: nothing
+calls its `aggregate()`. The `egi` strategy never sends its second turn.
+
+**Consequence.** Results labelled `self-consistency` or `egi` come from a single
+prompt and must not be read as measurements of those techniques.
+
+**Resolution path.** Reject or warn about each of them without changing the
+`spec_hash` of the versioned specs, or implement them.
+
+### D72 — `share-results` does not publish the predictions file (since v4.0.0)
+
+**Status:** OPEN — owner: maintainer. Target: v4.1.0.
+**Discovered:** Cross-repository review (2026-12-24).
+
+**File.** `src/puma/community/share_cli.py`.
+
+**Finding.** Only `--dry-run` writes `<submission_id>.predictions.jsonl`. The
+publishing path sends the submission JSON alone and never sets
+`raw_predictions_url`, so third parties cannot recompute the declared hash.
+
+**Resolution path.** Include the predictions file in the pull request, once
+`pumacp/puma-community` accepts it.
+
+### D73 — `verify-hash --remote` reports success when the Verifier disagrees (since v4.0.1)
+
+**Status:** OPEN — owner: maintainer. Target: next patch.
+**Discovered:** Cross-repository review (2026-12-24).
+
+**Files.** `src/puma/community/verify_cli.py`,
+`tests/community/test_verify_cli.py`.
+
+**Finding.** When the local hash matches and the Verifier Space does not return
+`verified`, the command prints "expected under D23", reports
+`verified-local-only` and exits with code 0. D23 is resolved, so a remote
+mismatch is no longer expected. The module docstring is also out of date.
+
+**Resolution path.** Exit with an error on a remote `mismatch`, update the
+messages and the test that fixes the current behaviour.
+
+### D74 — Two runs of the same spec in the same second share a `run_id` (since v2.x)
+
+**Status:** OPEN — owner: maintainer. Target: future maintenance.
+**Discovered:** While testing D22 (2026-12-24).
+
+**File.** `src/puma/orchestrator/runner.py` (`_ts`).
+
+**Finding.** `run_id` ends in a timestamp with one-second resolution. A second
+run of the same spec started within that second fails with a uniqueness error in
+the database. Only very short runs, such as simulated ones, are affected.
+
+**Resolution path.** Add sub-second resolution or a short suffix.
 
 ### P1 captures (Sprint 12)
 
@@ -1824,19 +1906,16 @@ S2.2. B.3 sweep evidence in `docs/results/phase_b_analysis.md`
 
 ## Summary
 
-- Closed methodological findings: **8**
-- Closed in Sprint 1: **7** (D1, D6, D10, D13, D17, D18-cleanup, D21)
-  - D21 was detected mid-sprint during D17 smoke verification and folded
-    into Sprint 1 as task S1.5.bis; see CHANGELOG for the full sequence.
-- Closed in Sprint 2: **2** (D15 measurement-and-infrastructure fix;
-  D18 documented exclusion based on detokenizer diagnostic).
-- Open technical debt items: **7** (Critical: 0; Medium: 5; Low: 2; one of those marked `DECIDED-NO-ACTION`)
-- Total items tracked across project lifecycle: **24**
+| Category | Count |
+|----------|-------|
+| Closed methodological findings (F1–F8) | 8 |
+| Resolved technical debt | 45 |
+| Decided, no action (D11) | 1 |
+| Open technical debt | 23 |
 
-No critical debt remains after Sprint 2. The repository is in
-release-quality state pending the medium / low backlog (catalog
-verification on upper-tier hardware, dashboard polish, reproducibility
-documentation, etc.).
+An item is open when its row is not struck through, or when its **Status** line
+starts with `OPEN` or `TRACKED`. The P1 captures are process notes, not debt.
+`tests/unit/test_debt_register.py` checks these figures and those of `INDEX.md`.
 
 ## Updating this document
 

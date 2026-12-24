@@ -551,11 +551,11 @@ ruff format src/ tests/
 ### 10.2 Type checking
 
 ```bash
-mypy --strict src/puma/
+mypy src/puma/
 ```
 
-`--strict` is what CI runs. The project keeps the source tree at 0
-strict-mode errors.
+This is what CI runs. `pyproject.toml` enables strict mode for
+`puma.metrics`, `puma.runtime` and `puma.preflight` only.
 
 ### 10.3 Tests
 

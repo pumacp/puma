@@ -9,6 +9,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- Documentation: closed or corrected D5, D19, D20, D47, D52–D55, D58–D60, D62, D63, D66 and D67; registered D71–D74; the debt count is now checked by a test (23 open).
 - D29 — `estimation_tawos` and `prioritization_jira` instances have a stable `instance_id`. It was a random UUID, different in every run and for every perturbation, so `predictions_summary_hash` could not repeat and predictions could not be paired. Story-point labels have a single string form (`3.0`). Hashes of new runs of these two scenarios differ from earlier ones; prompts, metrics and `triage_jira` hashes do not change.
 - D22 — runs store the instance text in `instances.input_text`, and the TAWOS project in `instances.source_id`. Existing rows without text are filled in by the next run that uses them.
 - D68 — `puma db migrate` and `puma db downgrade` create the parent directory of `--db`, so the default path works in a directory without `data/`.

@@ -96,7 +96,9 @@ architecture isolated each so the milestone could still ship:
   divergence in `main` before it could reintroduce forbidden-token regressions.
 - **Programmatic validation provides defense in depth.** The 9-check submission
   gate complements schema validation and the integrity hash rather than
-  duplicating them.
+  duplicating them. *Erratum (D63): the workflow has three rejecting checks —
+  changed existing files, schema violations and a filename that differs from the
+  submission id — not nine.*
 - **Post-publish verification belongs in every release ceremony.** Installing
   the artefact in a clean environment is a cheap, high-value gate; here it
   surfaced two packaging defects the in-tree test suite could not, because

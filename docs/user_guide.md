@@ -276,7 +276,7 @@ sustainability:
   codecarbon: false                # set true to track CO₂ emissions via CodeCarbon
   country_iso: ESP                 # ISO 3166-1 alpha-3 for carbon intensity lookup
 
-repeat: 1                          # number of independent repeats (for stability metrics)
+repeat: 1                          # accepted but not applied yet (debt item D71)
 profile_required: null             # null = use active profile; or force a specific one
 ```
 
@@ -320,6 +320,21 @@ Predictions: 40
   accuracy: 0.6500
   parse_failure_rate: 0.0500
 ```
+
+### Reproducibility between runs
+
+With `temperature: 0.0`, a fixed `seed`, the same model digest and the same
+Ollama version, repeated runs inside one warm Ollama session give the same
+predictions. After a restart or an Ollama update they can differ:
+
+- Triage F1-macro has moved by up to 0.006 between cold and warm states. Compare
+  it with a tolerance of ±0.01.
+- Estimation MAE is less stable. Stored runs of the same baseline give 5.7150,
+  6.3150 and 4.7250 (debt item D31), so do not treat one value as the reference.
+
+`predictions_summary_hash` therefore proves that a file matches its submission,
+not that another machine will produce the same predictions. To compare models,
+run them in the same session and note the Ollama version (`ollama --version`).
 
 ### Run artifacts
 
@@ -509,6 +524,10 @@ Schema applied to data/puma.db
   table: runs
 ```
 
+In a clone, run the command from the repository root: it uses the `alembic.ini`
+and migrations of the source tree. An installed wheel uses the copies bundled in
+the package and works from any directory.
+
 ### Check database size
 
 ```bash
@@ -624,9 +643,12 @@ metrics: [f1_macro, accuracy]
 
 This produces 50 × 4 = 200 predictions. After the run, use `puma compare` to see which strategy performs best.
 
-### Self-consistency (majority vote)
+### Self-consistency
 
-Self-consistency samples the model multiple times and takes the majority vote. It requires `temperature > 0`:
+> The runner currently makes a single call per instance and does not vote (debt
+> item D71). Do not report these results as self-consistency.
+
+The strategy is meant to sample the model several times and take the majority vote. It requires `temperature > 0`:
 
 ```yaml
 adaptation:

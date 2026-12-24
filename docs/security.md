@@ -22,8 +22,8 @@ follows from three structural choices:
    Ollama daemon on the same host. There is no SaaS inference path
    and no API token to leak.
 2. **Predictions are reproducible.** Fixed `seed=42`, `temperature=0.0`,
-   and a pinned model digest produce byte-identical predictions across
-   runs — the `predictions_summary_hash` is the audit signature.
+   and the same model digest reproduce predictions within one warm Ollama
+   session; they can differ after a restart or an Ollama update (D31). The `predictions_summary_hash` is the audit signature.
 3. **Submissions are integrity-checked.** Every PUMA Community
    submission carries a `SHA-256` over a canonical predictions tuple,
    the schema is immutable, and verification is available client-side
@@ -45,9 +45,9 @@ below.
 | Tampered or back-doored Python dependency | `pip-audit` on every push and weekly; `pip` install over PyPI HTTPS; pinned versions in `requirements.txt`. |
 | SAST-detectable issue in PUMA source code | `bandit -r src/puma/` on every push; `MEDIUM`+ reported, `HIGH` fails the build. |
 | Secrets leaked in git history | `gitleaks` full-history scan on every push; `.githooks/commit-msg` strips AI-assistant trailers and other unwanted footers on the local side; the Phase Z-2 history rewrite (May 2026) removed prior co-author trailers. |
-| CVE in the published container image | `Trivy` scan on every published tag (`v*`); upload as SARIF to the GitHub Security tab; build fails on `HIGH`/`CRITICAL` OS or library CVE. |
+| CVE in the published container image | `Trivy` scan of `ghcr.io/pumacp/puma` on every published tag (`v*`); upload as SARIF to the GitHub Security tab; build fails on a `HIGH`/`CRITICAL` OS or library CVE that has a fix. CVEs without a fix are ignored, and the Compose image built from `Dockerfile` is not scanned. |
 | Tampered PUMA Community submission | `SHA-256` over the canonical predictions tuple; immutable `schema/submission.v1.json` (P3 constraint); JSON Schema validation; server-side recompute via the public verifier service. |
-| GitHub Actions over-privilege | Least-privilege `permissions:` block declared per workflow / per job; no workflow uses a long-lived registry credential — GHCR publishes via the auto-provided `GITHUB_TOKEN` with `packages: write`; PyPI publishes via OIDC `id-token: write` (trusted publishing). |
+| GitHub Actions over-privilege | Least-privilege `permissions:` block declared per workflow / per job; GHCR publishes via the auto-provided `GITHUB_TOKEN` with `packages: write`; PyPI is the exception: it publishes with an API token stored as a repository secret (D58). |
 | Drift of the determinism guarantees | The `predictions_summary_hash` is part of every persisted run and is verified across re-runs; any drift surfaces as a `validate-baseline` failure. |
 
 ### 2.2 Out of scope
@@ -179,7 +179,7 @@ appears in `git log` output.
 | Tool | Workflow | Cadence | Severity gate |
 |---|---|---|---|
 | `pip-audit` | `.github/workflows/pip-audit.yml` | Every push to `develop`/`main` + every PR + weekly `0 6 * * 1` UTC + manual dispatch | Fails on `HIGH` or `CRITICAL` advisory in any production dependency listed in `requirements.txt`. |
-| `bandit` | `.github/workflows/bandit.yml` | Every push to `develop`/`main` + every PR + manual dispatch | Reports `MEDIUM`+ via `-ll`; fails the build on `HIGH` (`-l`). |
+| `bandit` | `.github/workflows/bandit.yml` | Every push to `develop`/`main` + every PR + manual dispatch | Reports `MEDIUM`+ via `-ll`; fails the build on `HIGH` (`-lll`). |
 | `Trivy` (container) | Appended to `.github/workflows/publish-docker.yml` | Every tag push (`v*`) | Fails on `HIGH` or `CRITICAL` OS or library CVE in the published image; results uploaded as SARIF to the GitHub Security tab. |
 
 The production dependency surface is small and reads from
@@ -241,10 +241,10 @@ Audit at the time of S12-N2 (current state, develop branch):
 | `docs.yml` (deploy job) | `contents: write` | Required to push to `gh-pages`. |
 | `release.yml` | `contents: write` | Required by `softprops/action-gh-release@v2`. |
 | `publish-docker.yml` | `contents: read` + `packages: write` | `packages: write` is required by `docker/login-action` + GHCR push. No long-lived registry credential — `GITHUB_TOKEN` only. |
-| `publish-pypi.yml` | `id-token: write` | OIDC-based trusted publishing — no PyPI token in repo secrets. |
+| `publish-pypi.yml` | `id-token: write` | Declared for a future move to trusted publishing. Today the upload uses the `PYPI_API_TOKEN` secret (D58). |
 | `wiki-sync.yml` | `contents: write` | Required to push to the `puma.wiki.git` companion repo. |
-| `lint-and-test.yml` | (none declared) | Inherits the repo-default permissions. Worth tightening to explicit `contents: read` in a follow-up — tracked as an audit finding, not blocking this PR. |
-| `smoke.yml` | (none declared) | Same as above — audit finding. |
+| `lint-and-test.yml` | `contents: read` | Minimal. |
+| `smoke.yml` | `contents: read` | Minimal. |
 | `pip-audit.yml` (S12-N2) | `contents: read` | Minimal. |
 | `bandit.yml` (S12-N2) | `contents: read` | Minimal. |
 | `gitleaks.yml` (S12-N2) | `contents: read` | Minimal. |

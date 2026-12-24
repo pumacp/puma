@@ -458,7 +458,7 @@ Canonical reference values at the v4.0.0 readiness milestone:
 | Scenario | Model | Strategy | Metric | Reference value |
 |---|---|---|---|---|
 | triage_jira | qwen2.5:3b | contextual-anchoring | f1_macro | 0.5894 (± 0.01) |
-| estimation_tawos | qwen2.5:3b | contextual-anchoring | mae | 5.7150 (D31 drift tracked; current ~2.91 on May 10 DB) |
+| estimation_tawos | qwen2.5:3b | zero-shot | mae | 5.7150 (not stable: stored runs also give 6.3150 and 4.7250, see D31) |
 
 See `puma validate-baseline` for the runtime check that compares
 the current spec's metrics against the reference value.
@@ -677,7 +677,8 @@ canonical context per decision.
 - **Multi-model + multi-hardware support** — 5 standard profiles +
   10 Apple Silicon variants; the catalog grows by editing one YAML.
 - **Comprehensive test surface** — `pytest` (`unit/`, `integration/`,
-  `community/`), `mypy --strict` on `src/puma/`, `ruff` (check +
+  `community/`), `mypy` on `src/puma/` (strict for
+  `puma.metrics`, `puma.runtime` and `puma.preflight`), `ruff` (check +
   format).
 - **Defense in depth on contribution flow** — brand-scanner test,
   Spanish-detection audit, sensitive-content audit,
