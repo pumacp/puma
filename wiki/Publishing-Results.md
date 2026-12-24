@@ -55,7 +55,8 @@ paths before it ever leaves your machine.
      --dry-run --run-id <your_run_id>
    ```
    This builds the submission JSON locally without publishing. Inspect it
-   under `data/community/submissions/`.
+   under `data/community/submissions/`, next to the predictions that are
+   published with it (instance ids and labels, no issue text).
 4. **Publish:**
    ```bash
    docker compose run --rm puma_runner puma share-results --run-id <your_run_id>

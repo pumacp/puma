@@ -8,6 +8,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- `puma share-results` adds `<submission_id>.predictions.jsonl` to the pull request, so
+  that PUMA Community can recompute the hash and the metrics. The file holds instance
+  ids, labels, confidences and prompt hashes, not the text of the issues.
+
 ### Infrastructure
 - D70 — the Ollama integration job now installs the package, and the test reads the job's existing OLLAMA_HOST, falling back to the Compose hostname http://puma_ollama:11434 (PR #89).
 

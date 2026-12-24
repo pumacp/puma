@@ -409,3 +409,23 @@ def test_token_never_in_exception_messages(
         with pytest.raises((AuthenticationError, GitHubError)) as captured:
             client.authenticated_user_login()
         assert FAKE_TOKEN not in str(captured.value)
+
+
+def test_write_predictions_file_goes_next_to_the_submission(
+    configured_store: CredentialStore,
+) -> None:
+    with patch("puma.community.github_client.Github") as gh_class:
+        fork = gh_class.return_value.get_repo.return_value
+        CommunityGitHubClient(store=configured_store).write_predictions_file(
+            fork_owner="pumacp",
+            branch="submission/abc-123",
+            submission_id="abc-123",
+            predictions_jsonl="{}",
+            commit_message="data(community): add predictions of abc-123",
+        )
+    fork.create_file.assert_called_once_with(
+        path="submissions/abc-123.predictions.jsonl",
+        message="data(community): add predictions of abc-123",
+        content="{}",
+        branch="submission/abc-123",
+    )
