@@ -9,13 +9,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
-<<<<<<< HEAD
 - D29 — `estimation_tawos` and `prioritization_jira` instances have a stable `instance_id`. It was a random UUID, different in every run and for every perturbation, so `predictions_summary_hash` could not repeat and predictions could not be paired. Story-point labels have a single string form (`3.0`). Hashes of new runs of these two scenarios differ from earlier ones; prompts, metrics and `triage_jira` hashes do not change.
 - D22 — runs store the instance text in `instances.input_text`, and the TAWOS project in `instances.source_id`. Existing rows without text are filled in by the next run that uses them.
-- D68 — `puma db migrate` and `puma db downgrade` create the parent directory of `--db`, so the default path works in a directory without `data/`.
-=======
 - D68 — `puma db migrate` creates the parent directory of `--db`, so the default path works in a directory without `data/`. `puma db downgrade` reports a missing database and creates nothing.
->>>>>>> fix/runtime-failures
 - A run whose dataset cannot be loaded, or is empty, now ends with an error and status `error`; it was recorded as `done` with no predictions.
 - `start_puma.sh` calls `scripts/prepare_datasets.py` (it named a script removed in v2.1.0), and native mode exports `OLLAMA_HOST`, the variable the code reads, instead of `PUMA_OLLAMA_HOST`.
 
