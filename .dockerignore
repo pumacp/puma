@@ -1,0 +1,32 @@
+# Local state, credentials and history never needed to build an image.
+.git
+.env
+.env.*
+!.env.example
+.venv
+venv
+.claude
+.gitnexus
+.mcp.json
+CLAUDE.md
+AGENTS.md
+docs/internal
+
+# Caches and build output
+**/__pycache__
+**/*.egg-info
+.mypy_cache
+.pytest_cache
+.ruff_cache
+build
+dist
+site
+htmlcov
+
+# Run artefacts and local databases
+results
+logs
+data/cache
+data/community
+data/puma.db*
+db

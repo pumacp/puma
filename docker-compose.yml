@@ -3,7 +3,7 @@ services:
     image: ollama/ollama:latest
     container_name: puma_ollama
     ports:
-      - "11434:11434"
+      - "${PUMA_BIND_ADDRESS:-127.0.0.1}:11434:11434"
     volumes:
       - ollama_models:/root/.ollama
     environment:
@@ -72,7 +72,7 @@ services:
       - PUMA_GPU_VRAM_GB=${PUMA_GPU_VRAM_GB:-}
       - PUMA_GPU_BACKEND=${PUMA_GPU_BACKEND:-}
     ports:
-      - "8501:8501"
+      - "${PUMA_BIND_ADDRESS:-127.0.0.1}:8501:8501"
     networks:
       - puma_network
     command: >

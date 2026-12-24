@@ -7,6 +7,7 @@ correctly regardless.
 
 from __future__ import annotations
 
+import re
 import tomllib
 from pathlib import Path
 
@@ -33,6 +34,21 @@ class TestPublishingWorkflows:
         assert "publish-pypi" in wf["jobs"]
         assert wf["on"]["push"]["tags"] == ["v*"]
         assert "workflow_dispatch" in wf["on"]
+
+    def test_pypi_publish_requires_a_version_tag(self):
+        condition = _load_workflow(_PYPI_WF)["jobs"]["publish-pypi"]["if"]
+        assert "github.event_name == 'push'" in condition
+        assert "startsWith(github.ref, 'refs/tags/v')" in condition
+        assert "workflow_dispatch" not in condition
+
+    def test_actions_are_pinned_by_commit_sha(self):
+        unpinned = [
+            f"{path.name}: {ref}"
+            for path in sorted(_PYPI_WF.parent.glob("*.yml"))
+            for ref in re.findall(r"uses:\s*(\S+)", path.read_text(encoding="utf-8"))
+            if not re.search(r"@[0-9a-f]{40}$", ref)
+        ]
+        assert unpinned == []
 
     def test_docker_workflow_yaml_valid(self):
         wf = _load_workflow(_DOCKER_WF)

@@ -70,7 +70,7 @@ Runner.run()
 docker-compose.yml
 │
 ├── puma_ollama          image: ollama/ollama:latest
-│   ├── port: 11434:11434
+│   ├── port: 127.0.0.1:11434:11434
 │   ├── volume: ollama_models:/root/.ollama
 │   └── network: puma_network
 │
@@ -81,7 +81,7 @@ docker-compose.yml
 │   └── network: puma_network
 │
 └── puma_dashboard       build: same Dockerfile
-    ├── port: 8501:8501
+    ├── port: 127.0.0.1:8501:8501
     ├── volume: .:/app, puma_data:/app/data
     ├── command: streamlit run src/puma/dashboard/app.py ...
     └── network: puma_network

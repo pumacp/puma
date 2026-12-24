@@ -55,8 +55,10 @@ below.
 - **Host OS hardening** — the contributor's local OS and Docker daemon
   configuration are the contributor's responsibility.
 - **Network-level attacks** — PUMA does not run network services that
-  expose attack surface beyond `localhost` (the dashboard binds
-  `0.0.0.0:8501` by default but is intended for the local host).
+  expose attack surface beyond `localhost`: Compose publishes Ollama
+  (11434) and the dashboard (8501) on `127.0.0.1` only. Neither has
+  authentication, so set `PUMA_BIND_ADDRESS` to another address only on a
+  trusted network.
 - **Physical access** — full-disk encryption and similar host-level
   defenses are out of scope.
 - **Model-output adversarial attacks** — prompt-injection,
