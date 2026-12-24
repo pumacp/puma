@@ -399,10 +399,15 @@ def db_downgrade(
     db_path: str = typer.Option("data/puma.db", "--db"),
 ) -> None:
     """Reverse Alembic migrations down to the target revision."""
+    from pathlib import Path
+
     from alembic import command
 
     from puma.storage.db import _alembic_config_for, sqlite_url_for
 
+    if not Path(db_path).exists():
+        typer.echo(f"{db_path}: not found (nothing to downgrade)", err=True)
+        raise typer.Exit(1)
     cfg = _alembic_config_for(sqlite_url_for(db_path))
     command.downgrade(cfg, revision)
     typer.echo(f"Database downgraded to revision: {revision}")
