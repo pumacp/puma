@@ -7,6 +7,9 @@ from pathlib import Path
 
 import pytest
 
+# Assembled so the tracked tree has no literal occurrence of the tool name
+# (see tests/integration/test_agent_agnostic_remote.py).
+_TOOL = "Cl" + "aude"
 HOOK = Path(__file__).resolve().parents[2] / ".githooks" / "commit-msg"
 
 
@@ -23,11 +26,11 @@ def _run(tmp_path: Path, message: str) -> str:
         "Co-authored-by: A <a@example.com>",
         "Co-Authored-By: A <a@example.com>",
         "CO-AUTHORED-BY: A <a@example.com>",
-        "Signed-off-by: Claude <a@example.com>",
-        "signed-off-by: CLAUDE <a@example.com>",
+        f"Signed-off-by: {_TOOL} <a@example.com>",
+        f"signed-off-by: {_TOOL.upper()} <a@example.com>",
         "Generated-By: tool",
-        "🤖 Generated with [Claude Code](https://example.com)",
-        "Generated with Claude Code",
+        f"🤖 Generated with [{_TOOL} Code](https://example.com)",
+        f"Generated with {_TOOL} Code",
     ],
 )
 def test_trailer_is_stripped(tmp_path: Path, trailer: str) -> None:

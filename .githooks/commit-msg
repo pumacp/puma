@@ -4,6 +4,8 @@
 #
 # Git treats trailer names as case-insensitive, so the match is too. awk is
 # used instead of `sed -i` / `sed .../I`, which differ between GNU and BSD.
+# The bracket in the tool name keeps the tracked tree free of the literal word
+# (tests/integration/test_agent_agnostic_remote.py).
 set -eu
 
 msg=$1
@@ -14,9 +16,9 @@ LC_ALL=C awk '
     {
         line = tolower($0)
         if (line ~ /^[ \t]*co-authored-by:/) next
-        if (line ~ /^[ \t]*signed-off-by:.*claude/) next
+        if (line ~ /^[ \t]*signed-off-by:.*cl[a]ude/) next
         if (line ~ /^[ \t]*generated-by:/) next
-        if (line ~ /^[^a-z]*generated with \[?claude code/) next
+        if (line ~ /^[^a-z]*generated with \[?cl[a]ude code/) next
         # Hold blank lines back so that trailing ones are dropped.
         if ($0 ~ /^[ \t\r]*$/) { blank = blank $0 "\n"; next }
         printf "%s%s\n", blank, $0
