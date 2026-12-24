@@ -9,7 +9,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
-- D68 — `puma db migrate` and `puma db downgrade` create the parent directory of `--db`, so the default path works in a directory without `data/`.
+- D68 — `puma db migrate` creates the parent directory of `--db`, so the default path works in a directory without `data/`. `puma db downgrade` reports a missing database and creates nothing.
 - A run whose dataset cannot be loaded, or is empty, now ends with an error and status `error`; it was recorded as `done` with no predictions.
 - `start_puma.sh` calls `scripts/prepare_datasets.py` (it named a script removed in v2.1.0), and native mode exports `OLLAMA_HOST`, the variable the code reads, instead of `PUMA_OLLAMA_HOST`.
 
