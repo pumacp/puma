@@ -9,7 +9,7 @@ file size limit imposed by GitHub.
 Run the dataset download script from the repository root:
 
 ```bash
-python scripts/download_datasets.py
+python scripts/prepare_datasets.py
 ```
 
 This will fetch the TAWOS database dump and any other required data files

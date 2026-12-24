@@ -55,6 +55,29 @@ class TestRunnerDryRun:
         assert "run_id" in summary
         assert summary["n_predictions"] >= 0
 
+    @pytest.mark.parametrize("failure", ["missing", "empty"])
+    def test_unusable_dataset_fails_the_run(self, tmp_path, monkeypatch, failure):
+        import sqlite3
+
+        import pandas as pd
+
+        import puma.orchestrator.runner as runner_mod
+        from puma.scenarios.triage_jira import TriageJiraScenario
+
+        def sample(self, n, seed=42):
+            if failure == "missing":
+                raise FileNotFoundError("dataset not found")
+            return pd.DataFrame()
+
+        monkeypatch.setattr(TriageJiraScenario, "sample", sample)
+        monkeypatch.setattr(runner_mod, "RESULTS_ROOT", tmp_path / "results")
+        db = tmp_path / "test.db"
+        runner = runner_mod.Runner(self._run_spec(), db_path=db, dry_run=True)
+        with pytest.raises((FileNotFoundError, ValueError), match="dataset"):
+            runner.run()
+        with sqlite3.connect(db) as conn:
+            assert conn.execute("SELECT status FROM runs").fetchall() == [("error",)]
+
     def test_dry_run_creates_results_dir(self, tmp_path):
         import puma.orchestrator.runner as runner_mod
         from puma.orchestrator.runner import Runner

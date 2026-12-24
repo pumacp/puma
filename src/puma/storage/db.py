@@ -59,6 +59,16 @@ def _alembic_config_for(url: str) -> Config:
     return cfg
 
 
+def sqlite_url_for(db_path: Path | str) -> str:
+    """Return the SQLite URL of ``db_path``, creating its parent directory.
+
+    SQLite creates a missing database file but not a missing directory.
+    """
+    path = Path(db_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return f"sqlite:///{path}"
+
+
 def init_db(db_path: Path | str = _DEFAULT_DB) -> None:
     """Apply Alembic migrations to ``db_path`` and bind the session factory.
 
@@ -68,9 +78,7 @@ def init_db(db_path: Path | str = _DEFAULT_DB) -> None:
     from alembic import command
 
     global _engine, _SessionLocal
-    path = Path(db_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    url = f"sqlite:///{path}"
+    url = sqlite_url_for(db_path)
 
     cfg = _alembic_config_for(url)
     command.upgrade(cfg, "head")

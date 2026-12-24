@@ -60,7 +60,7 @@ logs/*
 *.log
 
 # db/ folder is tracked (placeholder only) — large dumps must NOT be committed
-# (GitHub blocks files >100 MB). Use scripts/download_datasets.py to populate.
+# (GitHub blocks files >100 MB). Use scripts/prepare_datasets.py to populate.
 db/*
 !db/.gitkeep
 !db/README.md

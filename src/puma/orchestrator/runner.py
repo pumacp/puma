@@ -17,7 +17,6 @@ from puma.orchestrator.runspec import RunSpec
 from puma.runtime.retry import DEFAULT_POLICY, RetryPolicy, retry_call
 
 if TYPE_CHECKING:
-    import pandas as pd
     from sqlalchemy.orm import Session
 
     from puma.runtime.client import GenerationResult, OllamaClient
@@ -299,11 +298,11 @@ class Runner:
         }
         scenario = scenario_map[self.spec.scenario]()
 
-        try:
-            df = scenario.sample(self.spec.sample_size, seed=self.spec.inference.seed)
-        except Exception as exc:
-            logger.warning("dataset.sample_failed", error=str(exc))
-            df = _empty_dataframe()
+        # A dataset that cannot be loaded must fail the run: run() records it as
+        # "error". An empty sample would otherwise be reported as "done".
+        df = scenario.sample(self.spec.sample_size, seed=self.spec.inference.seed)
+        if df.empty:
+            raise ValueError(f"The {self.spec.scenario} dataset has no instances to run")
 
         InferenceCache(db_path=Path("data/cache/inferences.db"))
 
@@ -534,12 +533,6 @@ def _save_metrics_json(metrics: dict[str, Any], results_dir: Path) -> None:
     path = results_dir / "metrics.json"
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(metrics, fh, indent=2, default=str)
-
-
-def _empty_dataframe() -> pd.DataFrame:
-    import pandas as pd
-
-    return pd.DataFrame()
 
 
 _TRIAGE_LABELS = ["Critical", "Major", "Minor", "Trivial"]

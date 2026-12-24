@@ -94,7 +94,7 @@ if [[ "$NATIVE_MODE" == true ]]; then
         pip install -q -e .
     fi
 
-    export PUMA_OLLAMA_HOST="http://localhost:11434"
+    export OLLAMA_HOST="http://localhost:11434"
     export PUMA_NATIVE_MODE=1
 
     echo ""
@@ -231,10 +231,10 @@ if [[ "$SKIP_DATASETS" == false ]]; then
     log "Step 6/6 — Verifying / downloading datasets..."
     if ! docker compose run --rm --no-deps puma_runner puma datasets verify \
             2>&1 | tee -a "$LOGFILE"; then
-        log "  Dataset missing — downloading..."
+        log "  Dataset missing — preparing it from the local dump..."
         docker compose run --rm --no-deps puma_runner \
-            python scripts/download_datasets.py 2>&1 | tee -a "$LOGFILE" \
-            || warn "Dataset download failed — manual intervention may be needed."
+            python scripts/prepare_datasets.py 2>&1 | tee -a "$LOGFILE" \
+            || warn "Dataset preparation failed — see data/README.md."
     fi
 else
     log "Step 6/6 — Skipping dataset verification (--skip-datasets)"

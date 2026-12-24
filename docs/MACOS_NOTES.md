@@ -67,7 +67,7 @@ ollama serve
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e .
-export PUMA_OLLAMA_HOST=http://localhost:11434
+export OLLAMA_HOST=http://localhost:11434
 puma run specs/runs/baseline_triage.yaml
 ```
 

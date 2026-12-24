@@ -161,6 +161,5 @@ jobs:
         env:
           PYTHONPATH: src
           OLLAMA_HOST: http://localhost:11434
-          PUMA_OLLAMA_HOST: http://localhost:11434
         timeout-minutes: 15
         run: pytest tests/ -m ollama -v --no-cov --tb=short
