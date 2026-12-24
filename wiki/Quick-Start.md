@@ -44,8 +44,8 @@ docker compose up -d puma_dashboard
 ```
 
 Then open `http://localhost:8501` in your browser. The dashboard exposes
-eight views — overview, accuracy, calibration, efficiency, robustness,
-fairness, sustainability, and a Community submissions panel.
+nine views — overview, model comparison, multi-model, reliability, robustness,
+fairness, sustainability frontier, instance drill-down, and a Community submissions panel.
 
 ## Next steps
 
