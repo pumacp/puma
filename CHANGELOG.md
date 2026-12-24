@@ -8,6 +8,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `puma community reproduce <submission>` runs a random sample of a published submission
+  again and compares the answers, to detect invented predictions.
+
 ### Infrastructure
 - D70 — the Ollama integration job now installs the package, and the test reads the job's existing OLLAMA_HOST, falling back to the Compose hostname http://puma_ollama:11434 (PR #89).
 
