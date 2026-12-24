@@ -1523,8 +1523,9 @@ revised.
 
 ### D68 — `puma db migrate` with the default `--db` fails in a working directory without `data/` (since v2.x)
 
-**Status:** RESOLVED by PR #95 (2026-12-24): the `db` commands create the parent
-directory of the database, with tests in `tests/cli/test_db_commands.py`.
+**Status:** RESOLVED by PR #95 (2026-12-24): `puma db migrate` creates the
+parent directory of the database and `puma db downgrade` reports a missing one,
+with tests in `tests/cli/test_db_commands.py`.
 **Discovered:** D42 verification from a wheel-only install (2026-11-03).
 
 **Files.** `src/puma/cli.py` (`db_migrate`, `db_downgrade`, `db_history`),
