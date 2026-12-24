@@ -1,23 +1,17 @@
-# Local state, credentials and history never needed to build an image.
-.git
-.env
-.env.*
-!.env.example
-.venv
+# Local state, credentials, history and tool configuration: no dotfile is
+# needed to build an image except the Streamlit configuration.
+.*
+!.streamlit
 venv
-.claude
-.gitnexus
-.mcp.json
-CLAUDE.md
-AGENTS.md
 docs/internal
+
+# Root Markdown files other than the package readme
+*.md
+!README.md
 
 # Caches and build output
 **/__pycache__
 **/*.egg-info
-.mypy_cache
-.pytest_cache
-.ruff_cache
 build
 dist
 site
