@@ -42,7 +42,7 @@ suggested model list. You can always override via `--profile`.
 - **Jira Social Repository (Jira SR)** — a balanced 200-issue subset drawn
   from public Apache Software Foundation projects, used by both
   `triage_jira` (classification) and `prioritization_jira` (pairwise
-  ranking). Source: [Jira SR dataset on Zenodo](https://zenodo.org/record/5901893).
+  ranking). Source: [Jira SR dataset on Zenodo](https://zenodo.org/record/5901804).
 - **TAWOS** — Tickets from Apache, WebObjects, and Other Suite open-source
   projects, used by `effort_tawos` for story-point regression. Source:
   [TAWOS on GitHub](https://github.com/SOLAR-group/TAWOS).
