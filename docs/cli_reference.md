@@ -77,8 +77,8 @@ Prepare the canonical datasets (`jira_balanced_200`, `tawos`, `prioritization`).
 
 ## Models
 
-`puma models` is a read-only sub-group that inspects the models available to PUMA
-via the local Ollama daemon. It never pulls or modifies models.
+`puma models` inspects the models available to PUMA via the local Ollama daemon and
+can delete them. It never pulls models.
 
 ### `puma models list`
 List models pulled locally in Ollama (via `/api/tags`).
@@ -92,6 +92,16 @@ Show details for one locally-pulled model (via `/api/show`).
 
 ```bash
 puma models show qwen2.5:3b
+```
+
+### `puma models rm [<name>...]`
+Delete local models to free disk space. Ollama keeps every pulled model on disk until
+it is deleted; the results of past runs are not touched. Shows the models with their
+size and asks for confirmation, unless `--yes` is given.
+
+```bash
+puma models rm mistral:7b gemma3:12b
+puma models rm --all --keep qwen2.5:1.5b
 ```
 
 ### `puma models recommended`

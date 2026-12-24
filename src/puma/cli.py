@@ -1052,7 +1052,7 @@ def env_command(ctx: typer.Context) -> None:
 
 
 models_app = typer.Typer(
-    help="Discover and inspect Ollama models available to PUMA (read-only).",
+    help="Discover, inspect and delete the local Ollama models.",
     no_args_is_help=True,
 )
 app.add_typer(models_app, name="models")
@@ -1109,6 +1109,65 @@ def models_show(
         print_error(Console(stderr=True), theme, exc, show_traceback=verbose)
         raise typer.Exit(code=1) from exc
     Console().print(render_model_show_panel(theme, model))
+
+
+@models_app.command("rm")
+def models_rm(
+    ctx: typer.Context,
+    names: list[str] | None = typer.Argument(  # noqa: B008
+        None, help="Models to delete (e.g., qwen2.5:3b)"
+    ),
+    all_models: bool = typer.Option(False, "--all", help="Delete every local model."),
+    keep: list[str] | None = typer.Option(  # noqa: B008
+        None, "--keep", help="With --all, model to keep. Can be repeated."
+    ),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Do not ask for confirmation."),
+) -> None:
+    """Delete local Ollama models to free disk space (results are not touched)."""
+    import os
+
+    from rich.console import Console
+
+    from puma.models.client import (
+        ModelNotFound,
+        OllamaUnreachable,
+        delete_local_model,
+        list_local_models,
+    )
+    from puma.ui.errors import print_error
+    from puma.ui.models_view import render_models_list_table
+    from puma.ui.themes import get_theme
+
+    if bool(names) == all_models:
+        raise typer.BadParameter("give the models to delete, or --all")
+    if keep and not all_models:
+        raise typer.BadParameter("--keep only works with --all")
+    obj = ctx.obj or {}
+    theme = obj.get("theme") or get_theme(None)
+    verbose = bool(obj.get("verbose", False))
+    endpoint = os.environ.get("OLLAMA_HOST", _DEFAULT_OLLAMA_ENDPOINT)
+    console = Console()
+    try:
+        local = {model.name: model for model in list_local_models(endpoint=endpoint)}
+        # A mistyped name must stop the command before anything is deleted.
+        missing = [name for name in [*(names or []), *(keep or [])] if name not in local]
+        if missing:
+            raise ModelNotFound(f"Not pulled locally: {', '.join(missing)}. Nothing was deleted.")
+        targets = [n for n in local if n not in (keep or [])] if all_models else names or []
+        chosen = [local[name] for name in dict.fromkeys(targets)]
+        if not chosen:
+            console.print("No models to delete.")
+            return
+        console.print(render_models_list_table(theme, chosen))
+        if not yes and not typer.confirm(f"Delete these {len(chosen)} models?", default=False):
+            console.print("Nothing was deleted.")
+            return
+        for model in chosen:
+            delete_local_model(endpoint=endpoint, name=model.name)
+            console.print(f"Deleted {model.name}")
+    except (ModelNotFound, OllamaUnreachable) as exc:
+        print_error(Console(stderr=True), theme, exc, show_traceback=verbose)
+        raise typer.Exit(code=1) from exc
 
 
 @models_app.command("recommended")

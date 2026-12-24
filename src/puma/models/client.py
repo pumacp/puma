@@ -1,7 +1,7 @@
-"""Read-only Ollama model-discovery client (``list`` / ``show``).
+"""Ollama client to discover (``list`` / ``show``) and delete local models.
 
-Strictly side-effect free: queries Ollama's HTTP API with a short timeout and
-never pulls, runs, or mutates anything. Mirrors the ``httpx`` usage and broad
+Queries Ollama's HTTP API with a short timeout and never pulls or runs anything.
+Only :func:`delete_local_model` changes state. Mirrors the ``httpx`` usage and broad
 error-mapping pattern of :mod:`puma.diagnostics.checks`: connection/timeout
 failures are surfaced as :class:`OllamaUnreachable` rather than allowed to
 propagate as raw ``httpx`` errors, so the CLI never hangs and renders a clean
@@ -123,3 +123,21 @@ def show_local_model(endpoint: str, name: str, timeout_s: float = 3.0) -> LocalM
         quantization=details.get("quantization_level"),
         family=details.get("family"),
     )
+
+
+def delete_local_model(endpoint: str, name: str, timeout_s: float = 30.0) -> None:
+    """Delete one local model from Ollama and free its disk space.
+
+    Raises :class:`ModelNotFound` on HTTP 404 and :class:`OllamaUnreachable` on any
+    other connection/HTTP error.
+    """
+    url = f"{endpoint.rstrip('/')}/api/delete"
+    try:
+        resp = httpx.request("DELETE", url, json={"name": name}, timeout=timeout_s)
+        if resp.status_code == 404:
+            raise ModelNotFound(f"Model {name!r} is not pulled locally.")
+        resp.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise OllamaUnreachable(
+            f"Ollama could not delete {name!r} at {endpoint}: {type(exc).__name__}"
+        ) from exc
