@@ -9,6 +9,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Infrastructure
+- `.githooks/commit-msg` matches attribution trailers case-insensitively, so `Co-Authored-By:` no longer passes through; it also strips "Generated with Claude Code" lines and runs on GNU and BSD systems.
 - D70 — the Ollama integration job now installs the package, and the test reads the job's existing OLLAMA_HOST, falling back to the Compose hostname http://puma_ollama:11434 (PR #89).
 
 ## [4.0.1] — 2026-11-14
