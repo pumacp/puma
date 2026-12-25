@@ -1,0 +1,19 @@
+# Adds the NVIDIA GPU to docker-compose.yml, which starts on any computer.
+# ./start_puma.sh checks that Docker can use the GPU and then selects this file with
+# COMPOSE_FILE in .env, so every later `docker compose` command uses it too.
+#
+# CDI is the default. With PUMA_GPU_DRIVER=nvidia and PUMA_GPU_DEVICE=all, Docker uses the
+# NVIDIA runtime instead.
+x-nvidia: &nvidia
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: ${PUMA_GPU_DRIVER:-cdi}
+            capabilities: [gpu]
+            device_ids:
+              - ${PUMA_GPU_DEVICE:-nvidia.com/gpu=all}
+
+services:
+  puma_ollama: *nvidia
+  puma_runner: *nvidia
