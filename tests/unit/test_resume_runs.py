@@ -14,12 +14,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 import yaml
 from typer.testing import CliRunner
 
 from puma.cli import app
 from puma.community.integrity import compute_predictions_hash
+from puma.models.client import OllamaUnreachable
 from puma.orchestrator import runner as runner_module
 from puma.orchestrator.journal import ResumeError, RunJournal, journal_path, unfinished_runs
 from puma.orchestrator.runner import Runner
@@ -47,10 +49,14 @@ class FakeOllama:
         self.digests = {"a:1b": "a" * 64, "b:1b": "b" * 64}
         self.prompts: list[tuple[str, str]] = []
         self.before_answer = lambda: None
+        self.down = False  # accepts connections and closes them without an answer
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
             def _send(self, body: dict) -> None:
+                if fake.down:
+                    self.close_connection = True
+                    return
                 data = json.dumps(body).encode()
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(data)))
@@ -398,3 +404,89 @@ def test_cli_says_how_to_continue(ollama, tmp_path, monkeypatch) -> None:
     result = CliRunner().invoke(app, [*command, "--resume", run_id])
     assert result.exit_code == 1
     assert "already finished" in result.output
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("failure", ["refused", "no answer"])
+def test_run_stops_when_ollama_goes_down(new_runner, ollama, tmp_path, monkeypatch, failure):
+    monkeypatch.setattr("puma.runtime.retry.time.sleep", lambda s: None)
+    whole = new_runner(db_path=tmp_path / "whole" / "puma.db").run()
+    ollama.prompts.clear()
+    db = tmp_path / "puma.db"
+
+    def go_down() -> None:
+        if failure == "refused" and len(ollama.prompts) == 6:
+            ollama.server.shutdown()
+            ollama.server.server_close()
+        elif failure == "no answer" and len(ollama.prompts) == 7:
+            ollama.down = True
+
+    ollama.before_answer = go_down
+    runner = new_runner()
+    with pytest.raises(OllamaUnreachable, match="stopped answering"):
+        runner.run()
+    assert _query(db, "SELECT status FROM runs") == [("error",)]
+    assert unfinished_runs(db, "cut__") == [(runner.run_id, 6)]
+
+    again = FakeOllama()
+    Runner(
+        RunSpec(**SPEC), db_path=db, ollama_host=again.url, quiet=True, resume=runner.run_id
+    ).run()
+    again.server.shutdown()
+    assert len(again.prompts) == TOTAL - 6
+    assert _stored(db, runner.run_id) == _stored(tmp_path / "whole" / "puma.db", whole["run_id"])
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "error",
+    [
+        httpx.ReadTimeout("slow"),
+        RuntimeError("Ollama request failed after 3 retries"),
+        httpx.RemoteProtocolError("closed"),
+        ValueError("bad answer"),
+    ],
+)
+def test_one_failed_question_does_not_stop_the_run(
+    new_runner, ollama, tmp_path, monkeypatch, error
+) -> None:
+    runner = new_runner()
+    ask, asked = runner._infer_one, []
+
+    def infer_one(*args):
+        asked.append(1)
+        if len(asked) == 5:
+            raise error
+        return ask(*args)
+
+    monkeypatch.setattr(runner, "_infer_one", infer_one)
+    assert runner.run()["n_predictions"] == TOTAL
+    db = tmp_path / "puma.db"
+    assert _query(db, "SELECT status FROM runs") == [("done",)]
+    ((response, label, tokens),) = _query(
+        db, "SELECT raw_response, parsed_label, tokens_in FROM predictions WHERE pred_id = 5"
+    )
+    assert (response, label, tokens) == ("", None, 0)
+
+
+@pytest.mark.unit
+def test_cli_says_how_to_continue_when_ollama_goes_down(ollama, tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("puma.runtime.retry.time.sleep", lambda s: None)
+    spec, db = tmp_path / "spec.yaml", tmp_path / "puma.db"
+    spec.write_text(yaml.dump(SPEC))
+    command = ["--quiet", "run", str(spec), "--db", str(db), "--ollama-host", ollama.url]
+
+    def go_down() -> None:
+        ollama.down = len(ollama.prompts) > 3
+
+    ollama.before_answer = go_down
+    for saved in (3, 6):  # it goes down again when the run is continued
+        result = CliRunner().invoke(app, command)
+        ollama.down = False
+        ollama.prompts.clear()
+        assert result.exit_code == 1
+        assert "stopped answering" in result.output
+        ((run_id,),) = _query(db, "SELECT run_id FROM runs")
+        assert f"{saved} saved predictions" in result.output
+        assert f"--resume {run_id}" in result.output
+        command += ["--resume", run_id] if saved == 3 else []

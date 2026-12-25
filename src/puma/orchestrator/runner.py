@@ -412,6 +412,25 @@ class Runner:
             ),
         )
 
+    def _stop_if_ollama_is_down(self, exc: Exception) -> None:
+        """Raise ``OllamaUnreachable`` if a question failed because the server is down.
+
+        The rest of the questions would fail too, and be stored as empty answers. When
+        the server still answers, only that question failed and the run goes on.
+        """
+        import httpx
+
+        from puma.models.client import OllamaUnreachable, list_local_models
+
+        try:
+            if isinstance(exc, httpx.ConnectError):
+                raise OllamaUnreachable from exc
+            list_local_models(self.ollama_host, timeout_s=10.0)
+        except OllamaUnreachable:
+            raise OllamaUnreachable(
+                f"Ollama stopped answering at {self.ollama_host}, so the run was stopped."
+            ) from exc
+
     def _predict(
         self, client: OllamaClient, scenario: Scenario, model: str, prompt: str
     ) -> dict[str, Any]:
@@ -435,6 +454,7 @@ class Runner:
                 tokens_out = result.eval_count
                 logprobs_raw = result.logprobs
             except Exception as exc:
+                self._stop_if_ollama_is_down(exc)
                 logger.warning(
                     "inference.error",
                     model=model,

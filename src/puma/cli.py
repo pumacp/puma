@@ -202,7 +202,7 @@ def run(
     """Execute a benchmark run-spec."""
     from rich.console import Console
 
-    from puma.orchestrator.journal import unfinished_runs
+    from puma.orchestrator.journal import ResumeError, unfinished_runs
     from puma.orchestrator.runner import Runner
     from puma.orchestrator.runspec import RunSpec
     from puma.orchestrator.spec_warnings import spec_warnings
@@ -268,7 +268,7 @@ def run(
         raise typer.Exit(130) from exc
     except Exception as exc:
         print_error(err_console, theme, exc, show_traceback=verbose)
-        if resume is None and not dry_run:
+        if not dry_run and not isinstance(exc, ResumeError):
             show_unfinished()
         raise typer.Exit(1) from exc
 
