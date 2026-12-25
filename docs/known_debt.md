@@ -1601,7 +1601,9 @@ prompt and must not be read as measurements of those techniques.
 
 ### D72 — `share-results` does not publish the predictions file (since v4.0.0)
 
-**Status:** OPEN — owner: maintainer. Target: v4.1.0.
+**Status:** RESOLVED by PR #98 (2026-12-25): the pull request opened by
+`puma share-results` includes `<submission_id>.predictions.jsonl`, which
+`pumacp/puma-community` accepts and checks.
 **Discovered:** Cross-repository review (2026-12-24).
 
 **File.** `src/puma/community/share_cli.py`.
@@ -1910,9 +1912,9 @@ S2.2. B.3 sweep evidence in `docs/results/phase_b_analysis.md`
 | Category | Count |
 |----------|-------|
 | Closed methodological findings (F1–F8) | 8 |
-| Resolved technical debt | 45 |
+| Resolved technical debt | 46 |
 | Decided, no action (D11) | 1 |
-| Open technical debt | 23 |
+| Open technical debt | 22 |
 
 An item is open when its row is not struck through, or when its **Status** line
 starts with `OPEN` or `TRACKED`. The P1 captures are process notes, not debt.
