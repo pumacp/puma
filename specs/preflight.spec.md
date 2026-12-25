@@ -22,6 +22,11 @@ Returns a `SystemCapabilities` dataclass:
 - `gpu_name`, `gpu_vram_gb`, `gpu_backend` (`nvidia`|`rocm`|`metal`|`none`)
 - `ollama_version`, `ollama_reachable`
 
+`cpu_model` is the commercial name of the processor (`/proc/cpuinfo` on Linux, `sysctl`
+on macOS, the registry on Windows), and the architecture only when the name is not
+available. `ollama_version` is the version of the server that answers the run, read from
+`GET /api/version` at `OLLAMA_HOST`; the local `ollama` program is only a fallback.
+
 GPU detection order: nvidia-smi → rocm-smi → system_profiler (macOS Metal).
 
 ### puma.preflight.profile
