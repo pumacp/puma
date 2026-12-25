@@ -15,6 +15,8 @@ from puma.cli import app
 from puma.community import reproduce_cli
 from puma.community.verify_cli import hash_predictions_jsonl
 from puma.models.client import LocalModel
+from puma.scenarios.estimation_tawos import EstimationTawosScenario
+from puma.scenarios.prioritization_jira import PrioritizationJiraScenario
 from puma.scenarios.triage_jira import TriageJiraScenario
 
 RUN = {
@@ -111,3 +113,38 @@ def test_record_adds_the_result_to_the_sidecar(submission: Path) -> None:
     assert data["verified"] is True
     assert (data["reproduction"]["matched"], data["reproduction"]["sampled"]) == (5, 5)
     assert data["reproduction"]["model_digest"] == "d1"
+
+
+@pytest.mark.parametrize(
+    ("name", "scenario_class", "answer", "label"),
+    [
+        ("triage_jira", TriageJiraScenario, "Major", "Major"),
+        ("effort_tawos", EstimationTawosScenario, "3", "3.0"),
+        ("prioritization_jira", PrioritizationJiraScenario, "A", "A"),
+    ],
+)
+def test_every_scenario_can_be_reproduced(
+    submission: Path, monkeypatch, name, scenario_class, answer, label
+) -> None:
+    scenario, strategy = scenario_class(), get_strategy("zero-shot")
+    write(
+        submission,
+        [
+            {
+                "instance_id": scenario.instance_id(row),
+                "predicted_label": label,
+                "predicted_value": None,
+                "prompt_hash": hashlib.sha256(
+                    strategy.build_prompt(scenario, row).encode()
+                ).hexdigest()[:16],
+            }
+            for row in scenario.sample(30, seed=42).to_dict("records")
+        ],
+        scenario=name,
+        n_instances=30,
+    )
+    client = SimpleNamespace(generate_sync=lambda **k: SimpleNamespace(response=answer))
+    monkeypatch.setattr(reproduce_cli, "client_for_model", lambda *a, **k: client)
+    result = run(submission)
+    assert result.exit_code == 0, result.stdout
+    assert "20 of 20" in result.stdout
