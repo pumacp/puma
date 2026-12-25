@@ -443,7 +443,12 @@ def db_status(
 @app.command()
 def dashboard(
     port: int = typer.Option(8501, "--port", help="Port to listen on"),
-    host: str = typer.Option("0.0.0.0", "--host", help="Host address"),
+    host: str = typer.Option(
+        "127.0.0.1",
+        "--host",
+        envvar="PUMA_BIND_ADDRESS",
+        help="Address to listen on. The dashboard has no authentication.",
+    ),
 ) -> None:
     """Launch the Streamlit dashboard."""
     import subprocess
