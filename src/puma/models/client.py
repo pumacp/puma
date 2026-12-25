@@ -125,6 +125,26 @@ def show_local_model(endpoint: str, name: str, timeout_s: float = 3.0) -> LocalM
     )
 
 
+def require_local_models(endpoint: str, names: list[str]) -> None:
+    """Raise :class:`ModelNotFound` unless Ollama can serve every model in ``names``.
+
+    Ollama is asked for each name because it also accepts other spellings, such as
+    ``library/qwen2.5:3b``. Raises :class:`OllamaUnreachable` when it does not answer.
+    """
+    missing = []
+    for name in dict.fromkeys(names):
+        try:
+            show_local_model(endpoint, name, timeout_s=10.0)
+        except ModelNotFound:
+            missing.append(name)
+    if missing:
+        commands = "\n".join(f"  ollama pull {name}" for name in missing)
+        raise ModelNotFound(
+            f"Missing in Ollama at {endpoint}. Download with:\n{commands}\n"
+            "With Docker, put `docker compose exec puma_ollama` before each command."
+        )
+
+
 def delete_local_model(endpoint: str, name: str, timeout_s: float = 30.0) -> None:
     """Delete one local model from Ollama and free its disk space.
 

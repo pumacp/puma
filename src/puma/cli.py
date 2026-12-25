@@ -215,6 +215,16 @@ def run(
         print_error(err_console, theme, exc, show_traceback=verbose)
         raise typer.Exit(1) from exc
 
+    if not dry_run:
+        from puma.models.client import ModelNotFound, OllamaUnreachable, require_local_models
+
+        # Without this check every inference fails and the run is still stored as done.
+        try:
+            require_local_models(ollama_host, run_spec.models)
+        except (ModelNotFound, OllamaUnreachable) as exc:
+            print_error(err_console, theme, exc, show_traceback=verbose)
+            raise typer.Exit(1) from exc
+
     runner = Runner(
         run_spec,
         db_path=db_path,
@@ -242,10 +252,12 @@ def _run_baseline_for_validation(spec: str, db_path: str, ollama_host: str) -> d
     Extracted as a module-level helper so unit tests can monkeypatch it
     without spinning up Ollama or the dataset pipeline.
     """
+    from puma.models.client import require_local_models
     from puma.orchestrator.runner import Runner
     from puma.orchestrator.runspec import RunSpec
 
     run_spec = RunSpec.from_yaml(spec)
+    require_local_models(ollama_host, run_spec.models)
     summary = Runner(run_spec, db_path=db_path, ollama_host=ollama_host, dry_run=False).run()
     return {k: v for k, v in summary.get("metrics", {}).items() if isinstance(v, int | float)}
 
@@ -322,7 +334,13 @@ def validate_baseline(
         metric_key = "f1_macro"
         expected_value = expected_f1  # type: ignore[assignment]
 
-    metrics = _run_baseline_for_validation(resolved_spec, db_path, ollama_host)
+    from puma.models.client import ModelNotFound, OllamaUnreachable
+
+    try:
+        metrics = _run_baseline_for_validation(resolved_spec, db_path, ollama_host)
+    except (ModelNotFound, OllamaUnreachable) as exc:
+        typer.secho(f"[ERROR] {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(2) from exc
     actual = metrics.get(metric_key)
     if actual is None:
         typer.secho(
