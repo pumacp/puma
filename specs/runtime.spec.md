@@ -36,6 +36,11 @@ SQLite-backed cache at `data/cache/inferences.db`.
 - `stats() -> dict` — total entries, size on disk
 - `clear() -> None`
 
+## Before a run
+`puma run` and `puma validate-baseline` ask Ollama for every model of the run-spec first
+(`POST /api/show`). If one is missing, or Ollama does not answer, the command ends with an error and stores
+nothing. `--dry-run` skips the check. PUMA never downloads a model during a run.
+
 ## Gate checklist
 - [ ] Unit tests with respx mock pass
 - [ ] Integration test with real Ollama (qwen2.5:1.5b) returns logprobs
