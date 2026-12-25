@@ -44,7 +44,7 @@ uninstall:
 	rm -rf results/ logs/ emissions.csv config/runtime_profile.yaml 2>/dev/null || \
 	  sudo rm -rf results/ logs/ emissions.csv config/runtime_profile.yaml
 	@# Remove GPU env vars written by start_puma.sh; keep any user-set vars
-	@if [ -f .env ]; then grep -v "^PUMA_GPU_" .env > .env.tmp && mv .env.tmp .env || rm -f .env.tmp; fi
+	@if [ -f .env ]; then grep -v "^PUMA_GPU_" .env | sed "/^COMPOSE_FILE=/s/:docker-compose.nvidia.yml//" > .env.tmp && mv .env.tmp .env || rm -f .env.tmp; fi
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 	find . -name "*.pyc" -delete 2>/dev/null || true
 	@echo "[PUMA] Uninstall complete. Repository files preserved."

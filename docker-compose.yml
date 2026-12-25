@@ -11,14 +11,6 @@ services:
       - OLLAMA_NUM_PARALLEL=${OLLAMA_NUM_PARALLEL:-1}
     networks:
       - puma_network
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: cdi
-              capabilities: [gpu]
-              device_ids:
-                - nvidia.com/gpu=all
     healthcheck:
       test: ["CMD-SHELL", "ollama list > /dev/null 2>&1 || exit 1"]
       interval: 15s
@@ -47,14 +39,6 @@ services:
         condition: service_healthy
     networks:
       - puma_network
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: cdi
-              capabilities: [gpu]
-              device_ids:
-                - nvidia.com/gpu=all
     command: tail -f /dev/null
 
   puma_dashboard:
