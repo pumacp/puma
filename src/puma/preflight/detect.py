@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 
 import psutil
@@ -88,7 +90,59 @@ def _query_metal() -> tuple[str | None, float | None]:
         return None, None
 
 
+def _query_cpu_model() -> str:
+    """Return the processor name, or the architecture when the name is not available.
+
+    ``platform.processor()`` returns only ``x86_64`` on most Linux systems.
+    """
+    try:
+        system = platform.system()
+        if system == "Linux":
+            with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    key, _, value = line.partition(":")
+                    if key.strip() == "model name" and value.strip():
+                        return value.strip()
+        elif system == "Darwin":
+            result = subprocess.run(
+                ["sysctl", "-n", "machdep.cpu.brand_string"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if result.returncode == 0 and result.stdout.strip():
+                return result.stdout.strip()
+        elif sys.platform == "win32":
+            import winreg
+
+            path = r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key_handle:
+                return str(winreg.QueryValueEx(key_handle, "ProcessorNameString")[0]).strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return platform.processor() or platform.machine() or "Unknown"
+
+
+def _ollama_url(host: str | None) -> str:
+    """Return the Ollama address: ``host``, else ``OLLAMA_HOST``, else the local default."""
+    url = (host or os.environ.get("OLLAMA_HOST") or "http://localhost:11434").strip().rstrip("/")
+    return url if "://" in url else f"http://{url}"
+
+
+def _query_ollama_server(url: str) -> str | None:
+    """Return the version of the Ollama server at ``url``, or None if it does not answer."""
+    import httpx
+
+    try:
+        response = httpx.get(f"{url}/api/version", timeout=3)
+        response.raise_for_status()
+        return str(response.json()["version"])
+    except Exception:
+        return None
+
+
 def _query_ollama_version() -> str | None:
+    """Return the version of the ``ollama`` program installed next to PUMA, if any."""
     try:
         result = subprocess.run(
             ["ollama", "--version"],
@@ -97,24 +151,19 @@ def _query_ollama_version() -> str | None:
             timeout=5,
         )
         if result.returncode == 0:
-            return result.stdout.strip()
+            match = re.search(r"\d+\.\d+\S*", result.stdout)
+            return match[0] if match else None
     except (FileNotFoundError, NotADirectoryError, OSError, subprocess.TimeoutExpired):
         pass
     return None
 
 
-def _query_ollama_reachable() -> bool:
-    try:
-        import urllib.request
+def detect_capabilities(ollama_host: str | None = None) -> SystemCapabilities:
+    """Detect host hardware and return a SystemCapabilities snapshot.
 
-        with urllib.request.urlopen("http://localhost:11434/api/version", timeout=3):
-            return True
-    except Exception:
-        return False
-
-
-def detect_capabilities() -> SystemCapabilities:
-    """Detect host hardware and return a SystemCapabilities snapshot."""
+    ``ollama_host`` is the server whose version is reported; it defaults to
+    ``OLLAMA_HOST``. In the Docker setup it runs in another container.
+    """
     # GPU detection in priority order
     gpu_name, gpu_vram_gb, gpu_backend = None, None, "none"
 
@@ -162,7 +211,7 @@ def detect_capabilities() -> SystemCapabilities:
         disk_free = 0.0
 
     try:
-        cpu_model = platform.processor() or platform.machine() or "Unknown"
+        cpu_model = _query_cpu_model()
     except Exception:
         cpu_model = "Unknown"
 
@@ -171,6 +220,8 @@ def detect_capabilities() -> SystemCapabilities:
         get_chip_brand,
         get_unified_memory_gb,
     )
+
+    server_version = _query_ollama_server(_ollama_url(ollama_host))
 
     chip_brand = get_chip_brand()
     unified_memory_gb = get_unified_memory_gb()
@@ -189,8 +240,8 @@ def detect_capabilities() -> SystemCapabilities:
         gpu_name=gpu_name,
         gpu_vram_gb=gpu_vram_gb,
         gpu_backend=gpu_backend,
-        ollama_version=_query_ollama_version(),
-        ollama_reachable=_query_ollama_reachable(),
+        ollama_version=server_version or _query_ollama_version(),
+        ollama_reachable=server_version is not None,
         chip_brand=chip_brand,
         unified_memory_gb=unified_memory_gb,
     )

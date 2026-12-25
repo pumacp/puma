@@ -223,6 +223,7 @@ def _show_consent_panel(
         f"scenario / model: {summary.scenario} / {summary.model}\n"
         f"strategy        : {summary.strategy}\n"
         f"n_instances     : {payload['run_metadata']['n_instances']}\n"
+        f"country         : {payload['sustainability']['country_iso']}\n"
         f"metrics:\n{metric_text}\n\n"
         f"Action: {action}"
     )

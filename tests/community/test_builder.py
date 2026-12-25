@@ -233,3 +233,31 @@ def test_unknown_scenario_in_runspec_raises(populated_db, valid_submitter):
         session.commit()
         with pytest.raises(UnknownScenarioError):
             build_submission_from_run(run_id="run-A", submitter=valid_submitter, session=session)
+
+
+def _set_extra(session, **values):
+    session.execute(
+        update(ProfileSnapshot)
+        .where(ProfileSnapshot.run_id == "run-A")
+        .values(extra={"cpu_cores": 12, **values})
+    )
+    session.flush()
+
+
+def test_submission_declares_the_recorded_mode_and_country(populated_db, valid_submitter):
+    with populated_db() as session:
+        _set_extra(session, tracking_mode="process", emissions_country_iso="FRA")
+        submission = build_submission_from_run(
+            run_id="run-A", submitter=valid_submitter, session=session
+        )
+    assert submission.sustainability.tracking_mode == "process"
+    assert submission.sustainability.country_iso == "FRA"
+
+
+def test_runs_recorded_by_earlier_versions_are_unchanged(populated_db, valid_submitter):
+    with populated_db() as session:
+        submission = build_submission_from_run(
+            run_id="run-A", submitter=valid_submitter, session=session
+        )
+    assert submission.sustainability.tracking_mode == "machine"
+    assert submission.sustainability.country_iso == "ESP"
