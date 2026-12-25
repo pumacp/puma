@@ -79,7 +79,7 @@ def _prompts(run: dict[str, Any], sample: list[dict[str, Any]]) -> tuple[Scenari
     scenario = _SCENARIOS[run["scenario"]]()
     strategy = get_strategy(_STRATEGIES[run["strategy"]])
     rows = {
-        str(row.get("issue_key", row.get("item_id"))): row
+        scenario.instance_id(row): row
         for row in scenario.sample(run["n_instances"], seed=run["seed"]).to_dict("records")
     }
     prompts = []
