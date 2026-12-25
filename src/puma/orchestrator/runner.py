@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -95,6 +96,7 @@ class Runner:
         # On macOS Mode B without passwordless powermetrics, the helper
         # downgrades to 'process' and emits a warning (v2.6.0).
         tracker = None
+        tracking_mode: str | None = None
         if self.spec.sustainability.codecarbon:
             from codecarbon import EmissionsTracker
 
@@ -177,7 +179,12 @@ class Runner:
                         recorded_at=datetime.now(UTC),
                     )
                 )
-            _add_profile_snapshot(db, self.run_id)
+            _add_profile_snapshot(
+                db,
+                self.run_id,
+                ollama_host=self.ollama_host,
+                measurement=_describe_measurement(tracking_mode, emissions_data),
+            )
 
         _save_metrics_json(metrics, results_dir)
         logger.info(
@@ -716,15 +723,36 @@ def _resolve_runner_puma_version() -> str:
         return "0.0.0-unknown"
 
 
-def _add_profile_snapshot(db: Session, run_id: str) -> None:
+def _describe_measurement(tracking_mode: str | None, emissions_data: Any) -> dict[str, str]:
+    """Return how the energy of a run was measured, for ``ProfileSnapshot.extra``.
+
+    The country is the one whose grid factor CodeCarbon applied, which it finds
+    from the network address; ``sustainability.country_iso`` does not reach it.
+    """
+    if tracking_mode is None or emissions_data is None:
+        return {}
+    measurement = {"tracking_mode": tracking_mode}
+    country = getattr(emissions_data, "country_iso_code", None)
+    if isinstance(country, str) and re.fullmatch(r"[A-Z]{3}", country):
+        measurement["emissions_country_iso"] = country
+    return measurement
+
+
+def _add_profile_snapshot(
+    db: Session,
+    run_id: str,
+    *,
+    ollama_host: str | None = None,
+    measurement: dict[str, str] | None = None,
+) -> None:
     from puma.storage.models import ProfileSnapshot
 
     puma_version = _resolve_runner_puma_version()
-    extra = _collect_profile_extra()
+    extra = _collect_profile_extra() | (measurement or {})
     try:
         from puma.preflight.detect import detect_capabilities
 
-        caps = detect_capabilities()
+        caps = detect_capabilities(ollama_host=ollama_host)
         db.add(
             ProfileSnapshot(
                 run_id=run_id,

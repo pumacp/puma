@@ -374,7 +374,11 @@ def build_submission_from_run(
     )
     seed_value = inference.get("seed", 42)
     temperature_value = inference.get("temperature", 0.0)
-    country_iso = sustainability_block.get("country_iso", "ESP")
+    # Runs recorded by earlier versions have neither value: keep what they declared.
+    country_iso = extra.get("emissions_country_iso") or sustainability_block.get(
+        "country_iso", "ESP"
+    )
+    tracking_mode = extra.get("tracking_mode") or "machine"
 
     return Submission(
         submitter=submitter,
@@ -411,7 +415,7 @@ def build_submission_from_run(
             codecarbon_version=_codecarbon_version(),
             co2_grams_total=float((emission.co2_kg or 0.0) * 1000.0),
             energy_kwh_total=float(emission.kwh or 0.0),
-            tracking_mode="machine",
+            tracking_mode=cast(Any, tracking_mode),
             country_iso=country_iso,
         ),
         integrity=Integrity(predictions_summary_hash=predictions_hash),
