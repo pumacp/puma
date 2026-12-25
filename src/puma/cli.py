@@ -201,6 +201,7 @@ def run(
 
     from puma.orchestrator.runner import Runner
     from puma.orchestrator.runspec import RunSpec
+    from puma.orchestrator.spec_warnings import spec_warnings
     from puma.ui.errors import print_error
     from puma.ui.themes import get_theme
 
@@ -224,6 +225,8 @@ def run(
         quiet=bool(obj.get("quiet", False)),
         summary=not bool(obj.get("no_summary", False)),
     )
+    for message in spec_warnings(run_spec):
+        err_console.print(f"Warning: {message}", style=theme.warning, markup=False, soft_wrap=True)
     try:
         summary = runner.run()
         typer.echo(f"\nRun complete: {summary['run_id']}")
