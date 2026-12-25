@@ -10,6 +10,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - `docker-compose.yml` publishes Ollama (11434) and the dashboard (8501) on `127.0.0.1` instead of every interface. Set `PUMA_BIND_ADDRESS=0.0.0.0` to restore network access; neither service has authentication.
+### Fixed
+- D68 — `puma db migrate` creates the parent directory of `--db`, so the default path works in a directory without `data/`. `puma db downgrade` reports a missing database and creates nothing.
+- A run whose dataset cannot be loaded, or is empty, now ends with an error and status `error`; it was recorded as `done` with no predictions.
+- `start_puma.sh` calls `scripts/prepare_datasets.py` (it named a script removed in v2.1.0), and native mode exports `OLLAMA_HOST`, the variable the code reads, instead of `PUMA_OLLAMA_HOST`.
 
 ### Infrastructure
 - `.githooks/commit-msg` matches attribution trailers case-insensitively, so `Co-Authored-By:` no longer passes through; it also strips "Generated with …" assistant footers and runs on GNU and BSD systems.
