@@ -9,10 +9,12 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import structlog
 
+from puma.orchestrator.journal import ResumeError, RunJournal, combined_energy, journal_path
 from puma.orchestrator.runspec import RunSpec
 from puma.runtime.retry import DEFAULT_POLICY, RetryPolicy, retry_call
 
@@ -42,6 +44,7 @@ class Runner:
         quiet: bool = False,
         summary: bool = True,
         retry_policy: RetryPolicy | None = None,
+        resume: str | None = None,
     ) -> None:
         self.spec = spec
         self.db_path = Path(db_path)
@@ -57,18 +60,31 @@ class Runner:
         # Defaults never fire in a healthy environment, so baselines are
         # unaffected; see puma.runtime.retry.
         self._retry_policy = retry_policy if retry_policy is not None else DEFAULT_POLICY
-        self.run_id = f"{spec.id}__{spec.spec_hash()}__{_ts()}"
+        self.resume = resume
+        self.run_id = resume or f"{spec.id}__{spec.spec_hash()}__{_ts()}"
+        # Unfinished predictions on disk; a dry run has nothing worth keeping.
+        self._journal: RunJournal | None = None
 
     # ------------------------------------------------------------------
     # Public entry point
     # ------------------------------------------------------------------
 
     def run(self) -> dict[str, Any]:
-        """Execute the full run. Returns a summary dict."""
+        """Execute the full run, or the rest of it. Returns a summary dict."""
+        try:
+            return self._run()
+        finally:
+            if self._journal is not None:
+                self._journal.close()
+
+    def _run(self) -> dict[str, Any]:
         from puma.storage.db import init_db, session_scope
         from puma.storage.models import Emission, Metric, Run
 
         init_db(self.db_path)
+        if self.resume is not None:
+            self._open_saved_progress()
+
         results_dir = RESULTS_ROOT / self.run_id
         results_dir.mkdir(parents=True, exist_ok=True)
 
@@ -78,15 +94,27 @@ class Runner:
 
         resolved_profile = _resolve_run_profile(self.spec)
         with session_scope() as db:
-            run_record = Run(
-                run_id=self.run_id,
-                spec_hash=self.spec.spec_hash(),
-                spec_yaml=json.dumps(self.spec.model_dump(), default=str),
-                profile=resolved_profile,
-                started_at=datetime.now(UTC),
-                status="running",
+            unfinished = db.get(Run, self.run_id) if self.resume is not None else None
+            if unfinished is not None:
+                unfinished.status = "running"
+                unfinished.finished_at = None
+            else:
+                db.add(
+                    Run(
+                        run_id=self.run_id,
+                        spec_hash=self.spec.spec_hash(),
+                        spec_yaml=json.dumps(self.spec.model_dump(), default=str),
+                        profile=resolved_profile,
+                        started_at=datetime.now(UTC),
+                        status="running",
+                    )
+                )
+        if not self.dry_run and self._journal is None:
+            self._journal = RunJournal.create(
+                journal_path(self.db_path, self.run_id), self._environment()
             )
-            db.add(run_record)
+        if self._journal is not None:
+            self._journal.start_segment()
 
         # Start CodeCarbon tracker if requested. Lazy import keeps the
         # codecarbon dependency out of the hot path when sustainability
@@ -121,8 +149,8 @@ class Runner:
 
         try:
             predictions = self._execute_inferences(results_dir)
-        except Exception as exc:
-            logger.error("run.error", run_id=self.run_id, error=str(exc))
+        except (Exception, KeyboardInterrupt) as exc:
+            logger.error("run.error", run_id=self.run_id, error=str(exc) or type(exc).__name__)
             with session_scope() as db:
                 r = db.get(Run, self.run_id)
                 if r:
@@ -135,11 +163,13 @@ class Runner:
                     logger.warning(
                         "codecarbon.stop_failed", run_id=self.run_id, error=str(stop_exc)
                     )
+                else:
+                    self._save_energy(tracker.final_emissions_data, tracking_mode)
             raise
 
         # Stop tracker on the happy path and capture emissions data for
         # persistence in the same atomic session_scope as the metrics below.
-        emissions_data = None
+        emissions_data: Any = None
         if tracker is not None:
             try:
                 tracker.stop()
@@ -147,12 +177,26 @@ class Runner:
             except Exception as exc:
                 logger.warning("codecarbon.stop_failed", run_id=self.run_id, error=str(exc))
 
+        measurement: dict[str, Any] = {}
+        if self._journal is not None:
+            self._save_energy(emissions_data, tracking_mode)
+            segments = self._journal.segments
+            if len(segments) > 1:
+                measurement["run_segments"] = len(segments)
+                if tracker is not None:
+                    # Without the energy of every segment there is no total to store.
+                    total = combined_energy(segments)
+                    emissions_data = SimpleNamespace(**total) if total else None
+                    measurement["energy_complete"] = total is not None
+        measurement |= _describe_measurement(tracking_mode, emissions_data)
+
         duration_s = time.time() - start_wall
         metrics = self._compute_metrics(predictions)
         self._persist_metrics(metrics, results_dir)
-        self._persist_predictions(predictions)
 
+        # One transaction: a cut leaves either the whole run stored or none of it.
         with session_scope() as db:
+            self._add_predictions(db, predictions)
             r = db.get(Run, self.run_id)
             if r:
                 r.status = "done"
@@ -183,10 +227,12 @@ class Runner:
                 db,
                 self.run_id,
                 ollama_host=self.ollama_host,
-                measurement=_describe_measurement(tracking_mode, emissions_data),
+                measurement=measurement,
             )
 
         _save_metrics_json(metrics, results_dir)
+        if self._journal is not None:
+            self._journal.discard()
         logger.info(
             "run.end",
             run_id=self.run_id,
@@ -259,6 +305,85 @@ class Runner:
     # Internal helpers
     # ------------------------------------------------------------------
 
+    def _environment(self) -> dict[str, Any]:
+        """Describe what must not change between two segments of a run."""
+        from puma.models.client import OllamaUnreachable, list_local_models
+        from puma.preflight.detect import detect_capabilities
+
+        caps = detect_capabilities(ollama_host=self.ollama_host)
+        try:
+            installed = {m.name: m.digest for m in list_local_models(self.ollama_host)}
+        except OllamaUnreachable:
+            installed = {}
+        return {
+            "ollama_version": caps.ollama_version,
+            "gpu": caps.gpu_name,
+            "cpu": caps.cpu_model,
+            "puma_version": _resolve_runner_puma_version(),
+            "digests": {
+                m: installed.get(m) or installed.get(f"{m}:latest") or None
+                for m in self.spec.models
+            },
+        }
+
+    def _open_saved_progress(self) -> None:
+        """Open the journal of the run to continue; raise ``ResumeError`` if it cannot be."""
+        from puma.storage.db import session_scope
+        from puma.storage.models import Run
+
+        if self.dry_run:
+            raise ResumeError("A dry run cannot continue another run.")
+        with session_scope() as db:
+            run = db.get(Run, self.run_id)
+            if run is None:
+                raise ResumeError(f"Run {self.run_id} is not in {self.db_path}.")
+            if run.status == "done":
+                raise ResumeError(f"Run {self.run_id} is already finished.")
+            if run.spec_hash != self.spec.spec_hash():
+                raise ResumeError(f"Run {self.run_id} was started with a different run-spec.")
+
+        self._journal = RunJournal.open(journal_path(self.db_path, self.run_id))
+        before, now = self._journal.header, self._environment()
+        changed = [
+            f"{name}: {before.get(name)} before, {now[name]} now"
+            for name in ("ollama_version", "gpu", "cpu", "puma_version")
+            if before.get(name) != now[name]
+        ]
+        for model, digest in now["digests"].items():
+            saved = before["digests"].get(model)
+            if saved is None or digest is None:
+                logger.warning("run.resume_digest_unknown", run_id=self.run_id, model=model)
+            elif saved != digest:
+                changed.append(f"{model}: {saved[:12]} before, {digest[:12]} now")
+        if changed:
+            raise ResumeError(
+                "The run cannot be continued because something changed since it started. "
+                "Start it again.\n" + "\n".join(changed)
+            )
+        logger.info(
+            "run.resume", run_id=self.run_id, saved_predictions=len(self._journal.predictions)
+        )
+
+    def _save_energy(self, emissions_data: Any, tracking_mode: str | None) -> None:
+        """Write the energy of this segment to the journal, if it was measured."""
+        if self._journal is None or emissions_data is None:
+            return
+        names = (
+            "energy_consumed",
+            "emissions",
+            "duration",
+            "cpu_energy",
+            "gpu_energy",
+            "ram_energy",
+        )
+        self._journal.stop_segment(
+            {name: float(getattr(emissions_data, name)) for name in names}
+            | {
+                "tracking_mode": tracking_mode,
+                "country_iso_code": getattr(emissions_data, "country_iso_code", None),
+            }
+        )
+
     def _infer_one(self, client: OllamaClient, model: str, prompt: str) -> GenerationResult:
         """Run one inference call with bounded, deterministic retry.
 
@@ -286,6 +411,67 @@ class Runner:
                 error=f"{type(e).__name__}: {e}",
             ),
         )
+
+    def _predict(
+        self, client: OllamaClient, scenario: Scenario, model: str, prompt: str
+    ) -> dict[str, Any]:
+        """Ask the model once and parse its answer."""
+        if self.dry_run:
+            raw_response = "[dry-run]"
+            latency_ms = 0.0
+            tokens_in = tokens_out = 0
+            logprobs_raw: list[Any] = []
+        else:
+            t0 = time.time()
+            try:
+                # Transient inference failures are retried
+                # inside _infer_one (deterministic, bounded); a
+                # call that succeeds is never retried, so output
+                # is unchanged in a healthy environment.
+                result = self._infer_one(client, model, prompt)
+                raw_response = result.response
+                latency_ms = (time.time() - t0) * 1000
+                tokens_in = result.prompt_eval_count
+                tokens_out = result.eval_count
+                logprobs_raw = result.logprobs
+            except Exception as exc:
+                logger.warning(
+                    "inference.error",
+                    model=model,
+                    attempts=self._retry_policy.max_attempts,
+                    error=str(exc),
+                )
+                raw_response = ""
+                latency_ms = (time.time() - t0) * 1000
+                tokens_in = tokens_out = 0
+                logprobs_raw = []
+
+        parsed = scenario.parse_response(raw_response)
+        parsed_label = str(parsed) if parsed is not None else None
+
+        confidence: float | None = None
+        logprobs_json: str | None = None
+        if logprobs_raw and parsed_label is not None:
+            label_tokens = _scenario_label_tokens(self.spec.scenario)
+            if label_tokens is not None:
+                from puma.metrics.calibration import (
+                    class_confidence_from_logprobs,
+                )
+
+                probs = class_confidence_from_logprobs(logprobs_raw, label_tokens)
+                if parsed_label in probs:
+                    confidence = float(probs[parsed_label])
+            logprobs_json = json.dumps(_logprobs_to_jsonable(logprobs_raw))
+
+        return {
+            "raw_response": raw_response,
+            "parsed_label": parsed_label,
+            "confidence": confidence,
+            "logprobs_json": logprobs_json,
+            "latency_ms": latency_ms,
+            "tokens_in": tokens_in,
+            "tokens_out": tokens_out,
+        }
 
     def _execute_inferences(self, results_dir: Path) -> list[dict[str, Any]]:
         from puma.adaptation.strategies import get_strategy
@@ -315,6 +501,7 @@ class Runner:
         perturb_fns = _build_perturbation_fns(self.spec.perturbations, self.spec.inference.seed)
 
         all_predictions: list[dict[str, Any]] = []
+        saved = list(self._journal.predictions) if self._journal is not None else []
         rows = df.to_dict("records")
         total_tasks = len(rows) * len(self.spec.models) * len(self.spec.adaptation.strategy)
 
@@ -339,76 +526,37 @@ class Runner:
                             prompt = strategy.build_prompt(scenario, perturbed)
                             prompt_hash = hashlib.sha256(prompt.encode()).hexdigest()[:16]
 
-                            if self.dry_run:
-                                raw_response = "[dry-run]"
-                                latency_ms = 0.0
-                                tokens_in = tokens_out = 0
-                                logprobs_raw: list[Any] = []
+                            position = {
+                                "model": model,
+                                "strategy": strategy_name,
+                                "instance_id": instance_id,
+                                "gold_label": gold,
+                                "perturbation": perturb_name
+                                if perturb_name != "original"
+                                else None,
+                                "prompt_hash": prompt_hash,
+                            }
+                            if len(all_predictions) < len(saved):
+                                entry = saved[len(all_predictions)]
+                                if any(entry[k] != v for k, v in position.items()):
+                                    raise ResumeError(
+                                        "The saved predictions do not match the prompts that "
+                                        "this version and dataset produce. Start the run again."
+                                    )
+                                output = {k: v for k, v in entry.items() if k not in position}
                             else:
-                                t0 = time.time()
-                                try:
-                                    # Transient inference failures are retried
-                                    # inside _infer_one (deterministic, bounded); a
-                                    # call that succeeds is never retried, so output
-                                    # is unchanged in a healthy environment.
-                                    result = self._infer_one(client, model, prompt)
-                                    raw_response = result.response
-                                    latency_ms = (time.time() - t0) * 1000
-                                    tokens_in = result.prompt_eval_count
-                                    tokens_out = result.eval_count
-                                    logprobs_raw = result.logprobs
-                                except Exception as exc:
-                                    logger.warning(
-                                        "inference.error",
-                                        model=model,
-                                        attempts=self._retry_policy.max_attempts,
-                                        error=str(exc),
-                                    )
-                                    raw_response = ""
-                                    latency_ms = (time.time() - t0) * 1000
-                                    tokens_in = tokens_out = 0
-                                    logprobs_raw = []
-
-                            parsed = scenario.parse_response(raw_response)
-                            parsed_label = str(parsed) if parsed is not None else None
-
-                            confidence: float | None = None
-                            logprobs_json: str | None = None
-                            if logprobs_raw and parsed_label is not None:
-                                label_tokens = _scenario_label_tokens(self.spec.scenario)
-                                if label_tokens is not None:
-                                    from puma.metrics.calibration import (
-                                        class_confidence_from_logprobs,
-                                    )
-
-                                    probs = class_confidence_from_logprobs(
-                                        logprobs_raw, label_tokens
-                                    )
-                                    if parsed_label in probs:
-                                        confidence = float(probs[parsed_label])
-                                logprobs_json = json.dumps(_logprobs_to_jsonable(logprobs_raw))
+                                output = self._predict(client, scenario, model, prompt)
+                                if self._journal is not None:
+                                    self._journal.add_prediction(position | output)
 
                             all_predictions.append(
                                 {
                                     "run_id": self.run_id,
-                                    "instance_id": instance_id,
                                     "source_id": scenario.source_id(instance),
                                     "input_text": scenario.input_text(instance),
-                                    "model": model,
-                                    "strategy": strategy_name,
-                                    "prompt_hash": prompt_hash,
-                                    "raw_response": raw_response,
-                                    "parsed_label": parsed_label,
-                                    "gold_label": gold,
-                                    "confidence": confidence,
-                                    "logprobs_json": logprobs_json,
-                                    "latency_ms": latency_ms,
-                                    "tokens_in": tokens_in,
-                                    "tokens_out": tokens_out,
-                                    "perturbation": perturb_name
-                                    if perturb_name != "original"
-                                    else None,
                                     "seed": self.spec.inference.seed,
+                                    **position,
+                                    **output,
                                 }
                             )
 
@@ -475,48 +623,46 @@ class Runner:
 
         return result
 
-    def _persist_predictions(self, predictions: list[dict[str, Any]]) -> None:
-        from puma.storage.db import session_scope
+    def _add_predictions(self, db: Session, predictions: list[dict[str, Any]]) -> None:
         from puma.storage.models import Instance, Prediction
 
-        with session_scope() as db:
-            seen_instances: set[str] = set()
-            for p in predictions:
-                iid = p["instance_id"]
-                if iid not in seen_instances:
-                    seen_instances.add(iid)
-                    existing = db.get(Instance, iid)
-                    if existing is None:
-                        db.add(
-                            Instance(
-                                instance_id=iid,
-                                dataset=self.spec.scenario,
-                                source_id=p["source_id"],
-                                input_text=p["input_text"],
-                                gold_label=p["gold_label"],
-                            )
+        seen_instances: set[str] = set()
+        for p in predictions:
+            iid = p["instance_id"]
+            if iid not in seen_instances:
+                seen_instances.add(iid)
+                existing = db.get(Instance, iid)
+                if existing is None:
+                    db.add(
+                        Instance(
+                            instance_id=iid,
+                            dataset=self.spec.scenario,
+                            source_id=p["source_id"],
+                            input_text=p["input_text"],
+                            gold_label=p["gold_label"],
                         )
-                    elif not existing.input_text:
-                        # Rows written before D22 was fixed have no text.
-                        existing.input_text = p["input_text"]
-                db.add(
-                    Prediction(
-                        run_id=p["run_id"],
-                        instance_id=iid,
-                        model=p["model"],
-                        strategy=p["strategy"],
-                        prompt_hash=p["prompt_hash"],
-                        raw_response=p["raw_response"],
-                        parsed_label=p["parsed_label"],
-                        confidence=p.get("confidence"),
-                        logprobs_json=p.get("logprobs_json"),
-                        latency_ms=p["latency_ms"],
-                        tokens_in=p["tokens_in"],
-                        tokens_out=p["tokens_out"],
-                        perturbation=p["perturbation"],
-                        seed=p["seed"],
                     )
+                elif not existing.input_text:
+                    # Rows written before D22 was fixed have no text.
+                    existing.input_text = p["input_text"]
+            db.add(
+                Prediction(
+                    run_id=p["run_id"],
+                    instance_id=iid,
+                    model=p["model"],
+                    strategy=p["strategy"],
+                    prompt_hash=p["prompt_hash"],
+                    raw_response=p["raw_response"],
+                    parsed_label=p["parsed_label"],
+                    confidence=p.get("confidence"),
+                    logprobs_json=p.get("logprobs_json"),
+                    latency_ms=p["latency_ms"],
+                    tokens_in=p["tokens_in"],
+                    tokens_out=p["tokens_out"],
+                    perturbation=p["perturbation"],
+                    seed=p["seed"],
                 )
+            )
 
     def _persist_metrics(self, metrics: dict[str, Any], results_dir: Path) -> None:
         pass  # JSON saved separately; SQLAlchemy rows added in run()
@@ -743,7 +889,7 @@ def _add_profile_snapshot(
     run_id: str,
     *,
     ollama_host: str | None = None,
-    measurement: dict[str, str] | None = None,
+    measurement: dict[str, Any] | None = None,
 ) -> None:
     from puma.storage.models import ProfileSnapshot
 
