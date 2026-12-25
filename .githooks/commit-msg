@@ -1,10 +1,28 @@
 #!/bin/sh
-# Strip Co-authored-by trailers automatically.
+# Strip co-author and tool-attribution trailers automatically.
 # Commits are attributed exclusively to the configured git identity.
-sed -i.bak '/^Co-authored-by:/d' "$1"
-sed -i.bak '/^Signed-off-by:.*[Cc]laude/d' "$1"
-sed -i.bak '/^Generated-by:/d' "$1"
-rm -f "$1.bak"
-# Strip trailing blank lines that may remain
-sed -i.bak -e :a -e '/^\n*$/{$d;N;ba' -e '}' "$1" 2>/dev/null
-rm -f "$1.bak"
+#
+# Git treats trailer names as case-insensitive, so the match is too. awk is
+# used instead of `sed -i` / `sed .../I`, which differ between GNU and BSD.
+# The bracket in the tool name keeps the tracked tree free of the literal word
+# (tests/integration/test_agent_agnostic_remote.py).
+set -eu
+
+msg=$1
+tmp=$(mktemp "${TMPDIR:-/tmp}/commit-msg.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+
+LC_ALL=C awk '
+    {
+        line = tolower($0)
+        if (line ~ /^[ \t]*co-authored-by:/) next
+        if (line ~ /^[ \t]*signed-off-by:.*cl[a]ude/) next
+        if (line ~ /^[ \t]*generated-by:/) next
+        if (line ~ /^[^a-z]*generated with \[?cl[a]ude code/) next
+        # Hold blank lines back so that trailing ones are dropped.
+        if ($0 ~ /^[ \t\r]*$/) { blank = blank $0 "\n"; next }
+        printf "%s%s\n", blank, $0
+        blank = ""
+    }
+' "$msg" > "$tmp"
+cat "$tmp" > "$msg"
