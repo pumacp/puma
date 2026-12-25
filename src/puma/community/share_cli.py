@@ -11,7 +11,9 @@ import json
 import logging
 import re
 import secrets
+import tempfile
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import typer
@@ -211,7 +213,8 @@ def _show_consent_panel(
     action = (
         "will save locally (dry-run dir)"
         if dry_run
-        else "will open a PR against pumacp/puma-community"
+        else "will open a public PR against pumacp/puma-community with this record and the\n"
+        "                  predictions (instance ids and labels, no issue text)"
     )
     body = (
         f"submission_id   : {payload['submission_id']}\n"
@@ -362,6 +365,7 @@ def share_results(
         return
 
     assert client is not None  # type-narrow for mypy; AuthenticationError exits above
+    predictions_jsonl = _predictions_text(summary.run_id)
     console.print(f"[{theme.muted}]Contacting GitHub to open the pull request…[/{theme.muted}]")
     try:
         fork_owner = client.ensure_fork()
@@ -375,6 +379,13 @@ def share_results(
             submission_id=payload["submission_id"],
             payload_json=json.dumps(payload, indent=2, sort_keys=True),
             commit_message=f"data(community): add submission {payload['submission_id']}",
+        )
+        client.write_predictions_file(
+            fork_owner=fork_owner,
+            branch=branch,
+            submission_id=payload["submission_id"],
+            predictions_jsonl=predictions_jsonl,
+            commit_message=f"data(community): add predictions of {payload['submission_id']}",
         )
         result = client.open_pull_request(
             fork_owner=fork_owner,
@@ -411,6 +422,14 @@ def share_results(
             border_style=theme.success,
         )
     )
+
+
+def _predictions_text(run_id: str) -> str:
+    """Return the canonical predictions JSONL of a run, as ``--dry-run`` writes it."""
+    with tempfile.TemporaryDirectory() as folder, session_scope() as session:
+        target = Path(folder) / "predictions.jsonl"
+        export_predictions_jsonl(session=session, run_id=run_id, target=target)
+        return target.read_text(encoding="utf-8")
 
 
 def _discover_run(*, run_id: str | None, theme: Theme | None = None) -> ShareableRunSummary | None:

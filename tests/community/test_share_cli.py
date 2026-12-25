@@ -333,3 +333,27 @@ def test_publish_mode_artifacts_consumed_by_puma_community_are_unchanged(
         f"- predictions_summary_hash: `{payload['integrity']['predictions_summary_hash']}`" in body
     )
     assert "https://pumacp.github.io/puma-community/schema/submission.v1.json" in body
+
+
+def test_publish_mode_sends_the_predictions_that_give_the_declared_hash(
+    cli: CliRunner, isolated_env, tmp_path: Path
+) -> None:
+    from puma.community.verify_cli import hash_predictions_jsonl
+
+    _store_github_token(isolated_env)
+    fake_client = _publishing_client()
+    with patch("puma.community.share_cli.CommunityGitHubClient", return_value=fake_client):
+        result = cli.invoke(
+            share_results_app,
+            ["--yes", "--run-id", "run-A", "--submitter-alias", "alice_42"],
+        )
+    assert result.exit_code == 0, result.stdout
+    payload = json.loads(fake_client.write_submission_file.call_args.kwargs["payload_json"])
+    sent = fake_client.write_predictions_file.call_args.kwargs
+    assert sent["submission_id"] == payload["submission_id"]
+    assert sent["branch"] == f"submission/{payload['submission_id']}"
+    target = tmp_path / "sent.jsonl"
+    target.write_text(sent["predictions_jsonl"], encoding="utf-8")
+    assert hash_predictions_jsonl(target) == payload["integrity"]["predictions_summary_hash"]
+    keys = {"instance_id", "predicted_label", "predicted_value", "prompt_hash"}
+    assert all(set(json.loads(x)) == keys for x in sent["predictions_jsonl"].splitlines())

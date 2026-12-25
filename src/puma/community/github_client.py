@@ -265,17 +265,52 @@ class CommunityGitHubClient:
         payload_json: str,
         commit_message: str,
     ) -> None:
+        self._write_file(
+            fork_owner=fork_owner,
+            branch=branch,
+            file_path=f"submissions/{submission_id}.json",
+            content=payload_json,
+            commit_message=commit_message,
+        )
+
+    @_translate_request_errors
+    def write_predictions_file(
+        self,
+        *,
+        fork_owner: str,
+        branch: str,
+        submission_id: str,
+        predictions_jsonl: str,
+        commit_message: str,
+    ) -> None:
+        """Add the predictions, from which anyone can recompute the hash and metrics."""
+        self._write_file(
+            fork_owner=fork_owner,
+            branch=branch,
+            file_path=f"submissions/{submission_id}.predictions.jsonl",
+            content=predictions_jsonl,
+            commit_message=commit_message,
+        )
+
+    def _write_file(
+        self,
+        *,
+        fork_owner: str,
+        branch: str,
+        file_path: str,
+        content: str,
+        commit_message: str,
+    ) -> None:
         try:
             fork = self._client.get_repo(f"{fork_owner}/{self.UPSTREAM_REPO}")
         except GithubException as exc:
             raise GitHubError(f"Cannot access fork: {exc.status}") from exc
 
-        file_path = f"submissions/{submission_id}.json"
         try:
             fork.create_file(
                 path=file_path,
                 message=commit_message,
-                content=payload_json,
+                content=content,
                 branch=branch,
             )
         except GithubException as exc:

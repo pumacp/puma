@@ -17,6 +17,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - D68 — `puma db migrate` creates the parent directory of `--db`, so the default path works in a directory without `data/`. `puma db downgrade` reports a missing database and creates nothing.
 - A run whose dataset cannot be loaded, or is empty, now ends with an error and status `error`; it was recorded as `done` with no predictions.
 - `start_puma.sh` calls `scripts/prepare_datasets.py` (it named a script removed in v2.1.0), and native mode exports `OLLAMA_HOST`, the variable the code reads, instead of `PUMA_OLLAMA_HOST`.
+- `puma share-results` adds `<submission_id>.predictions.jsonl` to the pull request, so
+  that PUMA Community can recompute the hash and the metrics. The file holds instance
+  ids, labels, confidences and prompt hashes, not the text of the issues.
 
 ### Infrastructure
 - `.githooks/commit-msg` matches attribution trailers case-insensitively, so `Co-Authored-By:` no longer passes through; it also strips "Generated with …" assistant footers and runs on GNU and BSD systems.

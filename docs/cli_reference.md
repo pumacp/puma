@@ -158,6 +158,10 @@ puma share-results --dry-run --run-id <run_id> --yes   # local, no network
 puma share-results --run-id <run_id>                   # open a PR (needs auth)
 ```
 
+Both modes produce the submission record and its predictions
+(`<submission_id>.predictions.jsonl`: instance ids, labels, confidences and prompt
+hashes, no issue text), so that others can recompute the hash and the metrics.
+
 ### `puma community`
 Browse, pull, verify, and validate PUMA Community submissions, and inspect the
 local publication surface.
