@@ -8,8 +8,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- `docker-compose.yml` publishes Ollama (11434) and the dashboard (8501) on `127.0.0.1` instead of every interface. Set `PUMA_BIND_ADDRESS=0.0.0.0` to restore network access; neither service has authentication.
+
 ### Infrastructure
 - `.githooks/commit-msg` matches attribution trailers case-insensitively, so `Co-Authored-By:` no longer passes through; it also strips "Generated with …" assistant footers and runs on GNU and BSD systems.
+- Every GitHub Action is pinned by commit SHA; `aquasecurity/trivy-action` no longer follows `master`.
+- `publish-pypi.yml` publishes to PyPI only on a `v*` tag push; a manual run builds, or publishes to TestPyPI when asked.
+- A tracked `.dockerignore` keeps `.git`, `.env`, local databases and internal notes out of the build context.
 - D70 — the Ollama integration job now installs the package, and the test reads the job's existing OLLAMA_HOST, falling back to the Compose hostname http://puma_ollama:11434 (PR #89).
 
 ## [4.0.1] — 2026-11-14

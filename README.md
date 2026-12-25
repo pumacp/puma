@@ -182,7 +182,7 @@ docker compose run --rm puma_runner puma run \
 Open the dashboard:
 
 ```bash
-docker compose run --rm -p 8501:8501 puma_runner \
+docker compose run --rm -p 127.0.0.1:8501:8501 puma_runner \
   streamlit run src/puma/dashboard/app.py
 # Then open http://localhost:8501
 ```

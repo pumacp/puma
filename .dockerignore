@@ -1,0 +1,26 @@
+# Local state, credentials, history and tool configuration: no dotfile is
+# needed to build an image except the Streamlit configuration.
+.*
+!.streamlit
+venv
+docs/internal
+
+# Root Markdown files other than the package readme
+*.md
+!README.md
+
+# Caches and build output
+**/__pycache__
+**/*.egg-info
+build
+dist
+site
+htmlcov
+
+# Run artefacts and local databases
+results
+logs
+data/cache
+data/community
+data/puma.db*
+db

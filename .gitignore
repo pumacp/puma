@@ -71,9 +71,6 @@ db/*
 # Carbon tracking
 emissions.csv
 
-# Docker / OS
-.dockerignore
-
 # IDE
 .idea/
 .vscode/
