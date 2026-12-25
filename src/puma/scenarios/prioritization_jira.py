@@ -59,3 +59,13 @@ class PrioritizationJiraScenario(Scenario):
 
     def gold_label(self, instance: dict[str, Any]) -> str:
         return str(instance.get("higher_priority", "A"))
+
+    def instance_id(self, instance: dict[str, Any]) -> str:
+        return f"{instance['issue_key_a']}__{instance['issue_key_b']}"
+
+    def input_text(self, instance: dict[str, Any]) -> str:
+        return "\n\n".join(
+            f"[{side.upper()}] {instance.get(f'title_{side}', '')}\n"
+            f"{instance.get(f'description_{side}', '')}"
+            for side in ("a", "b")
+        )

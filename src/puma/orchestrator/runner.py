@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -323,6 +322,7 @@ class Runner:
                     for row in rows:
                         instance = dict(row)
                         gold = str(scenario.gold_label(instance))
+                        instance_id = scenario.instance_id(instance)
 
                         for perturb_name, perturb_fn in [
                             ("original", None),
@@ -384,11 +384,9 @@ class Runner:
                             all_predictions.append(
                                 {
                                     "run_id": self.run_id,
-                                    "instance_id": str(
-                                        row.get(
-                                            "issue_key", row.get("item_id", uuid.uuid4().hex[:8])
-                                        )
-                                    ),
+                                    "instance_id": instance_id,
+                                    "source_id": scenario.source_id(instance),
+                                    "input_text": scenario.input_text(instance),
                                     "model": model,
                                     "strategy": strategy_name,
                                     "prompt_hash": prompt_hash,
@@ -478,17 +476,22 @@ class Runner:
             seen_instances: set[str] = set()
             for p in predictions:
                 iid = p["instance_id"]
-                if iid not in seen_instances and not db.get(Instance, iid):
+                if iid not in seen_instances:
                     seen_instances.add(iid)
-                    db.add(
-                        Instance(
-                            instance_id=iid,
-                            dataset=self.spec.scenario,
-                            source_id=iid,
-                            input_text="",
-                            gold_label=p["gold_label"],
+                    existing = db.get(Instance, iid)
+                    if existing is None:
+                        db.add(
+                            Instance(
+                                instance_id=iid,
+                                dataset=self.spec.scenario,
+                                source_id=p["source_id"],
+                                input_text=p["input_text"],
+                                gold_label=p["gold_label"],
+                            )
                         )
-                    )
+                    elif not existing.input_text:
+                        # Rows written before D22 was fixed have no text.
+                        existing.input_text = p["input_text"]
                 db.add(
                     Prediction(
                         run_id=p["run_id"],
