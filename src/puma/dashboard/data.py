@@ -45,8 +45,12 @@ def load_metrics(db_path: Path = _DEFAULT_DB, run_ids: list[str] | None = None) 
     engine = _engine(db_path)
     with engine.connect() as conn:
         if run_ids:
-            placeholders = ",".join(f"'{r}'" for r in run_ids)
-            df = pd.read_sql(f"SELECT * FROM metrics WHERE run_id IN ({placeholders})", conn)
+            placeholders = ",".join("?" * len(run_ids))
+            df = pd.read_sql(
+                f"SELECT * FROM metrics WHERE run_id IN ({placeholders})",
+                conn,
+                params=tuple(run_ids),
+            )
         else:
             df = pd.read_sql("SELECT * FROM metrics", conn)
     return df

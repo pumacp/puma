@@ -45,7 +45,7 @@ def _top_models(
 ) -> list[tuple[str, float]]:
     """Return ``[(model, metric), ...]`` ranked best-first for a scenario."""
     if scenario == "estimation_tawos":
-        metric_name = "mae_sp"
+        metric_name = "mae"
         order = "ASC"
     else:
         metric_name = "f1_macro"
@@ -57,18 +57,15 @@ def _top_models(
         SELECT p.model, AVG(m.value) AS score
         FROM metrics m
         JOIN predictions p ON p.run_id = m.run_id
-        JOIN runs r ON r.run_id = m.run_id
-        WHERE r.run_id LIKE ?
+        JOIN instances i ON i.instance_id = p.instance_id
+        WHERE m.run_id LIKE ?
           AND m.metric_name = ?
-          AND p.run_id IN (
-              SELECT run_id FROM predictions
-              WHERE run_id = m.run_id LIMIT 1
-          )
+          AND i.dataset = ?
         GROUP BY p.model
         ORDER BY score {order}
         LIMIT ?
         """,
-        (run_prefix + "%", metric_name, top_k),
+        (run_prefix + "%", metric_name, scenario, top_k),
     )
     return [(row[0], float(row[1])) for row in cur.fetchall()]
 
@@ -82,16 +79,17 @@ def _paired_predictions(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Join predictions from both models on the same instance set.
 
-    Picks the most-recent run per model matching the prefix.
+    Picks the most-recent run of the scenario per model matching the prefix.
     """
     cur = conn.cursor()
 
     def latest_run_for(model: str) -> str | None:
         cur.execute(
             """SELECT p.run_id FROM predictions p JOIN runs r ON p.run_id = r.run_id
-               WHERE p.model = ? AND r.run_id LIKE ?
+               JOIN instances i ON i.instance_id = p.instance_id
+               WHERE p.model = ? AND r.run_id LIKE ? AND i.dataset = ?
                ORDER BY r.started_at DESC LIMIT 1""",
-            (model, run_prefix + "%"),
+            (model, run_prefix + "%", scenario),
         )
         row = cur.fetchone()
         return row[0] if row else None
@@ -132,30 +130,8 @@ def run_analysis(
 
     for scenario in scenarios:
         print(f"\n=== {scenario} (run prefix: {run_prefix!r}) ===")
-        cur = conn.cursor()
-        cur.execute(
-            """SELECT DISTINCT p.model
-               FROM predictions p
-               JOIN runs r ON p.run_id = r.run_id
-               JOIN metrics m ON m.run_id = r.run_id
-               WHERE r.run_id LIKE ? AND m.metric_name IN ('f1_macro','mae_sp')""",
-            (run_prefix + "%",),
-        )
-        # rank by simply using the runs prefix and metric name directly
-        metric_name = "mae_sp" if scenario == "estimation_tawos" else "f1_macro"
-        order = "ASC" if metric_name == "mae_sp" else "DESC"
-        cur.execute(
-            f"""SELECT p.model, AVG(m.value) AS score
-                FROM predictions p
-                JOIN metrics m ON m.run_id = p.run_id
-                JOIN runs r ON r.run_id = p.run_id
-                WHERE r.run_id LIKE ? AND m.metric_name = ?
-                GROUP BY p.model
-                ORDER BY score {order}
-                LIMIT ?""",
-            (run_prefix + "%", metric_name, top_k),
-        )
-        ranked = [(row[0], float(row[1])) for row in cur.fetchall()]
+        metric_name = "mae" if scenario == "estimation_tawos" else "f1_macro"
+        ranked = _top_models(conn, scenario, run_prefix, top_k)
         if not ranked:
             print(f"  no models matched. Skipping.")
             continue
