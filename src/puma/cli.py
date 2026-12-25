@@ -195,10 +195,14 @@ def run(
         "http://localhost:11434", "--ollama-host", envvar="OLLAMA_HOST"
     ),
     db_path: str = typer.Option("data/puma.db", "--db"),
+    resume: str | None = typer.Option(
+        None, "--resume", metavar="RUN_ID", help="Continue an unfinished run of this run-spec"
+    ),
 ) -> None:
     """Execute a benchmark run-spec."""
     from rich.console import Console
 
+    from puma.orchestrator.journal import unfinished_runs
     from puma.orchestrator.runner import Runner
     from puma.orchestrator.runspec import RunSpec
     from puma.orchestrator.spec_warnings import spec_warnings
@@ -234,7 +238,22 @@ def run(
         theme=obj.get("theme"),
         quiet=bool(obj.get("quiet", False)),
         summary=not bool(obj.get("no_summary", False)),
+        resume=resume,
     )
+
+    def show_unfinished() -> None:
+        """Say how to continue the unfinished runs of this run-spec, if any."""
+        for run_id, saved in unfinished_runs(db_path, f"{run_spec.id}__{run_spec.spec_hash()}__"):
+            err_console.print(
+                f"Unfinished run with {saved} saved predictions. To continue it, repeat the "
+                f"command with: --resume {run_id}",
+                style=theme.warning,
+                markup=False,
+                soft_wrap=True,
+            )
+
+    if resume is None and not dry_run:
+        show_unfinished()
     for message in spec_warnings(run_spec):
         err_console.print(f"Warning: {message}", style=theme.warning, markup=False, soft_wrap=True)
     try:
@@ -244,8 +263,13 @@ def run(
         for k, v in summary.get("metrics", {}).items():
             if isinstance(v, int | float):
                 typer.echo(f"  {k}: {v:.4f}")
+    except KeyboardInterrupt as exc:
+        show_unfinished()
+        raise typer.Exit(130) from exc
     except Exception as exc:
         print_error(err_console, theme, exc, show_traceback=verbose)
+        if resume is None and not dry_run:
+            show_unfinished()
         raise typer.Exit(1) from exc
 
 
