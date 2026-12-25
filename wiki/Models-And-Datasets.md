@@ -9,7 +9,7 @@ and a range of hardware demands.
 | Model | Size | Best for | Indicative F1 (triage) |
 |-------|------|----------|------------------------|
 | `qwen2.5:1.5b` | 1.5 B | cpu-lite smoke tests | 0.42 |
-| `qwen2.5:3b` | 3 B | cpu-standard general | 0.55 |
+| `qwen2.5:3b` | 3 B | cpu-standard general | 0.5867 |
 | `qwen2.5:7b` | 7 B | gpu-entry quality | 0.62 |
 | `llama3.1:8b` | 8 B | gpu-entry quality | 0.61 |
 | `mistral:7b` | 7 B | gpu-entry quality | 0.59 |
@@ -23,7 +23,8 @@ the entire point of running your own benchmarks.
 
 ## Hardware profiles
 
-PUMA selects one of five profiles via `puma preflight`:
+PUMA selects one of fifteen profiles via `puma preflight` — five baseline tiers
+plus ten Apple-Silicon variants (M3 / M4 / M5 generations). The baseline tiers are:
 
 | Profile | GPU | RAM | Suitable models |
 |---------|-----|-----|-----------------|
@@ -31,7 +32,7 @@ PUMA selects one of five profiles via `puma preflight`:
 | `cpu-standard` | none | > 16 GB | up to 7 B (slower) |
 | `gpu-entry` | 4–8 GB VRAM | any | up to 8 B fp16 / 13 B int4 |
 | `gpu-mid` | 12–24 GB VRAM | any | up to 13 B fp16 / 30 B int4 |
-| `gpu-pro` | ≥ 24 GB VRAM | any | 30 B+ fp16, multi-model concurrent |
+| `gpu-high` | ≥ 24 GB VRAM | any | 30 B+ fp16, multi-model concurrent |
 
 The profile sets reasonable defaults for batch size, request timeout, and the
 suggested model list. You can always override via `--profile`.

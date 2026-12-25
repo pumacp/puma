@@ -41,7 +41,7 @@ validation; off-catalog runs are accepted and logged but flagged as
 
 - **`zero_shot`** — no in-context examples; only the task instructions and
   the input.
-- **`few_shot_3`** / **`few_shot_6`** — three or six labelled examples
+- **`few_shot_3`** / **`few_shot_5`** / **`few_shot_8`** — three, five, or eight labelled examples
   selected from a held-out portion of the dataset, balanced across labels.
 - **`chain_of_thought`** — appends an explicit "think step by step" cue to
   encourage reasoning before the final answer.

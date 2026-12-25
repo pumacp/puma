@@ -52,8 +52,9 @@ for the full development setup (test runner, linters, pre-commit hooks).
 
 ## Hardware detection
 
-`puma preflight` selects one of five hardware profiles automatically based on
-your detected RAM and GPU: `cpu-lite`, `cpu-standard`, `gpu-entry`, `gpu-mid`,
-or `gpu-pro`. Each profile sets sensible defaults for concurrency, batch size,
+`puma preflight` selects one of fifteen hardware profiles automatically based on
+your detected RAM and GPU: the five baseline tiers `cpu-lite`, `cpu-standard`,
+`gpu-entry`, `gpu-mid`, `gpu-high`, plus ten Apple-Silicon variants. Each profile
+sets sensible defaults for concurrency, batch size,
 and memory budget. See [Models and Datasets](Models-And-Datasets) for the full
 profile matrix.

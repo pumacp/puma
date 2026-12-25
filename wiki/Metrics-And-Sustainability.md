@@ -22,21 +22,22 @@ configurations.
    injection, paraphrasing, and unicode confusable swaps.
 6. **Fairness** — disparity across input subgroups (e.g., by project, by
    issue length). Reported as max-min gap per metric.
-7. **Sustainability** — gCO₂eq per run, energy kWh, country-grid emissions
+7. **Sustainability** — gCO₂eq per run, energy Wh, country-grid emissions
    intensity, all sourced via [CodeCarbon](https://codecarbon.io).
 
 ## Reading the dashboard
 
 The Streamlit dashboard (run `docker compose up -d puma_dashboard`, then open
-`http://localhost:8501`) has eight views:
+`http://localhost:8501`) has nine views:
 
 - **Overview** — a leaderboard across all logged runs.
-- **Accuracy** — drill-down into per-class metrics and confusion matrices.
-- **Calibration** — reliability diagrams and ECE timelines.
-- **Efficiency** — latency distributions and tokens/second by model.
+- **Model Comparison** — side-by-side comparison of two or more selected runs.
+- **Multi-model** — aggregate metrics across every model in the catalog.
+- **Reliability** — calibration curves and Expected Calibration Error.
 - **Robustness** — accuracy curves under each perturbation.
-- **Fairness** — subgroup heatmaps.
-- **Sustainability** — gCO₂eq, energy kWh, and energy-per-correct-prediction.
+- **Fairness** — subgroup disparity heatmaps.
+- **Sustainability Frontier** — gCO₂eq, energy Wh, and energy-per-correct-prediction.
+- **Instance Drill-down** — per-instance inspection of predictions vs gold labels.
 - **🤝 Community** — the entry point for publishing your results to
   [PUMA Community](https://github.com/pumacp/puma-community).
 
