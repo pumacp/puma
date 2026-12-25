@@ -221,7 +221,7 @@ puma share-results --run-id <id>             # fork, branch, commit, and open th
 ```
 
 The tool builds the payload from your local SQLite results, scans for
-personal data, signs the integrity hash, and opens the Pull Request on
+personal data, computes the integrity hash, and opens the Pull Request on
 your behalf against
 [`pumacp/puma-community`](https://github.com/pumacp/puma-community).
 

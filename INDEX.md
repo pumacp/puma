@@ -108,10 +108,11 @@ PUMA is organized in modular layers under `src/puma/`:
 | Category | Count |
 |----------|-------|
 | Closed methodological findings (F1–F8) | 8 |
-| Resolved technical debt | 27 |
-| Open technical debt | 41 |
+| Resolved technical debt | 45 |
+| Decided, no action | 1 |
+| Open technical debt | 23 |
 | Inconsistencies resolved in v2.5.0 (I5–I10) | 6 |
-| Total tracked | 68 |
+| Total tracked, without I5–I10 | 77 |
 
 See [docs/known_debt.md](docs/known_debt.md) for full per-item evidence and resolution traceability.
 

@@ -65,8 +65,8 @@ Once the submission pull request merged, the downstream propagation chain ran:
    community submissions dataset (file
    `submissions/1d88e49b-5b49-46b9-a8a6-df7bdd5bf80b.json`).
 3. **update-badges workflow** — succeeded, refreshing the repository badges.
-4. **Leaderboard Space** — the new row became visible on the public
-   leaderboard Space after its cache window elapsed (LRU TTL roughly 5-15 min).
+4. **Leaderboard Space** — the new row did not appear at the time, because the
+   Space failed to load the dataset (D54). That was fixed later (D46).
 
 ## F1 as the zero_shot floor anchor
 
@@ -100,15 +100,16 @@ S12.19:
 
 - **validate-submission** — failed at the "Prepare all required actions" step
   on a broken action reference (`actions-ecosystem/action-add-labels@v1.4.0`,
-  which was never published); fix by pinning to `@v1.3.0` or a current commit
-  SHA. Tracked as D38.
+  which was never published); fixed by pinning the action to a commit
+  SHA (D38).
 - **Verify submission integrity** — failed with
   `TypeError: Client.__init__() got an unexpected keyword argument 'hf_token'`,
-  a `gradio_client` API drift (`hf_token=` should now be `token=`); this is why
-  the inaugural submission carries `verification_status="self-attested"` rather
-  than `"verified"`. Tracked as D39.
-- **notify-discord** — failed for a missing webhook secret; deferred to the
-  post-Sprint-12 backlog (not a code defect).
+  a `gradio_client` API drift (`hf_token=` should now be `token=`); fixed
+  under D39. The inaugural submission keeps
+  `verification_status="self-attested"`; schema v1.0.0 defines no `"verified"`
+  value.
+- **notify-discord** — the webhook secret existed, but the post itself failed;
+  deferred to the post-Sprint-12 backlog.
 
 The `puma share-results` CLI hang that forced the manual path is tracked as
 D40.
