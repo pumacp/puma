@@ -11,14 +11,10 @@ Predictions JSONL contract — one JSON object per line, carrying the canonical
 columns: ``instance_id``, ``predicted_label``, ``predicted_value``,
 ``prompt_hash``. Rows are ordered by ``instance_id`` ascending before hashing.
 
-``--remote`` (deuda técnica D23): the Verifier Space
-``pumaproject/puma-verifier`` hashes a *different* input shape (a 2-field
-``instance_id``/``prediction`` JSONL fetched from ``raw_predictions_url``) and
-prefixes ``sha256:``. It therefore returns a systematic ``mismatch`` for genuine
-submissions even though the local hash matches. ``raw_predictions_url`` IS an
-optional field in schema v1.0.0, so ``--remote`` is reachable when that field is
-present; it is simply uninformative until D23 is resolved (see
-``docs/known_debt.md``). Local verification is canonical.
+``--remote`` also asks the Verifier Space ``pumaproject/puma-verifier``, which
+computes the same hash over the file at the optional ``raw_predictions_url``. A
+remote ``mismatch`` is an error (exit code 1). When the Space cannot be reached or
+gives no verdict, the local result stands.
 """
 
 from __future__ import annotations
@@ -189,14 +185,18 @@ def verify_hash(
         )
         raise typer.Exit(code=0)
 
-    # local verified but remote disagrees -> the expected D23 outcome.
+    if remote_status == "mismatch":
+        console.print(
+            f"[{theme.error}]verdict: mismatch (the Verifier Space computed another hash "
+            f"from raw_predictions_url; the local file matches)[/{theme.error}]"
+        )
+        raise typer.Exit(code=1)
+
     err_console.print(
-        "WARNING: --remote returned "
-        f"'{remote_status}' but the local hash matches. This is expected under deuda "
-        "técnica D23 (the Verifier hashes a different input shape and prefixes 'sha256:'); "
-        "see docs/known_debt.md. Local verification is canonical. Treating as VERIFIED."
+        f"WARNING: the Verifier Space gave no verdict (status '{remote_status}'). "
+        "Falling back to the local result."
     )
-    console.print(f"[{theme.success}]verdict: verified-local-only (D23 warned)[/{theme.success}]")
+    console.print(f"[{theme.success}]verdict: verified (local only)[/{theme.success}]")
     raise typer.Exit(code=0)
 
 

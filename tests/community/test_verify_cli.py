@@ -109,16 +109,28 @@ def test_remote_verified_and_local_verified_exits_zero(
     assert "verified" in result.output
 
 
-def test_remote_mismatch_but_local_verified_is_d23_warned(
+def test_remote_mismatch_exits_one_even_if_local_verified(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("HF_TOKEN", "hf_" + "x" * 36)
     sub = _setup(tmp_path, raw_url="https://example/preds.jsonl")
     with patch.object(verify_cli, "_call_verifier", return_value={"status": "mismatch"}):
         result = runner.invoke(community_app, ["verify-hash", str(sub), "--remote"])
-    assert result.exit_code == 0, result.output
-    assert "verified-local-only (D23 warned)" in result.output
-    assert "D23" in result.stderr
+    assert result.exit_code == 1, result.output
+    assert "verdict: mismatch" in result.output
+
+
+@pytest.mark.parametrize("answer", [{"status": "error"}, {"status": "not_applicable"}, {}])
+@pytest.mark.parametrize(("tamper", "code"), [(False, 0), (True, 1)])
+def test_remote_without_a_verdict_keeps_the_local_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: dict, tamper: bool, code: int
+) -> None:
+    monkeypatch.setenv("HF_TOKEN", "hf_" + "x" * 36)
+    sub = _setup(tmp_path, tamper=tamper, raw_url="https://example/preds.jsonl")
+    with patch.object(verify_cli, "_call_verifier", return_value=answer):
+        result = runner.invoke(community_app, ["verify-hash", str(sub), "--remote"])
+    assert result.exit_code == code, result.output
+    assert "D23" not in result.output
 
 
 def test_remote_exception_falls_back_to_local(
