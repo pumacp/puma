@@ -31,10 +31,12 @@ DEFAULT_OUT = REPO_ROOT / "docs" / "results" / "bias_evaluation.md"
 def _fetch_predictions(conn: sqlite3.Connection, run_prefix: str) -> dict:
     """Return {(model, perturbation): {instance_id: (parsed_label, gold_label)}}.
 
-    perturbation is the string "original" for the un-perturbed baseline.
+    perturbation is the string "original" for the un-perturbed baseline. When a
+    model has several runs or strategies, each one is a separate entry named
+    "model (strategy, run_id)", so that no prediction replaces another.
     """
     sql = """
-        SELECT p.model,
+        SELECT p.model, p.strategy, p.run_id,
                COALESCE(p.perturbation, 'original') AS pert,
                p.instance_id,
                p.parsed_label,
@@ -43,11 +45,14 @@ def _fetch_predictions(conn: sqlite3.Connection, run_prefix: str) -> dict:
           LEFT JOIN instances i ON p.instance_id = i.instance_id
          WHERE p.run_id LIKE :prefix
     """
+    rows = conn.execute(sql, {"prefix": run_prefix + "%"}).fetchall()
+    groups: dict = {}
+    for model, strategy, run_id, *_ in rows:
+        groups.setdefault(model, set()).add((strategy, run_id))
     out: dict = {}
-    for model, pert, instance_id, parsed, gold in conn.execute(
-        sql, {"prefix": run_prefix + "%"}
-    ):
-        out.setdefault((model, pert), {})[instance_id] = (parsed, gold)
+    for model, strategy, run_id, pert, instance_id, parsed, gold in rows:
+        name = model if len(groups[model]) == 1 else f"{model} ({strategy}, {run_id})"
+        out.setdefault((name, pert), {})[instance_id] = (parsed, gold)
     return out
 
 
