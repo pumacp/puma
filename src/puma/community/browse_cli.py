@@ -80,7 +80,10 @@ def fetch_submission_records(
     anonymous: bool = False,
     client: httpx.Client | None = None,
 ) -> list[SubmissionRecord]:
-    """Return ``(filename, payload)`` for every ``*.json`` under ``submissions/``.
+    """Return ``(filename, payload)`` for every submission under ``submissions/``.
+
+    A submission is ``<id>.json``. Files attached to it, such as
+    ``<id>.verified.json``, have another extension before ``.json`` and are skipped.
 
     Raises :class:`BrowseError` (carrying an ``exit_code``) on a non-reachable
     or rate-limited API. The caller owns translating that into ``typer.Exit``.
@@ -101,7 +104,7 @@ def fetch_submission_records(
             if entry.get("type") != "file":
                 continue
             name = str(entry.get("name", ""))
-            if not name.endswith(".json"):
+            if not name.endswith(".json") or "." in name.removesuffix(".json"):
                 continue
             download_url = entry.get("download_url")
             if not download_url:

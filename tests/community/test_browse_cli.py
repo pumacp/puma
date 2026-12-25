@@ -11,7 +11,7 @@ import pytest
 import respx
 from typer.testing import CliRunner
 
-from puma.community import browse_cli  # noqa: F401 — registers the command
+from puma.community import browse_cli
 from puma.community._community_app import community_app
 
 INDEX_URL = "https://api.github.com/repos/pumacp/puma-community/contents/submissions"
@@ -154,3 +154,25 @@ def test_api_unreachable_exits_one() -> None:
     respx.get(INDEX_URL).mock(side_effect=httpx.ConnectError("boom"))
     result = runner.invoke(community_app, ["browse"])
     assert result.exit_code == 1
+
+
+@respx.mock
+def test_files_attached_to_a_submission_are_not_submissions() -> None:
+    submission = _submission(sid="aaaa")
+    record = "https://raw.example/aaaa.json"
+    verdict = respx.get("https://raw.example/aaaa.verified.json").mock(
+        return_value=httpx.Response(200, json={"verdict": "verified"})
+    )
+    respx.get(record).mock(return_value=httpx.Response(200, json=submission))
+    respx.get(INDEX_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                _entry("aaaa.json", record),
+                _entry("aaaa.verified.json", "https://raw.example/aaaa.verified.json"),
+                _entry("aaaa.predictions.jsonl", "https://raw.example/aaaa.predictions.jsonl"),
+            ],
+        )
+    )
+    assert browse_cli.fetch_submission_records(anonymous=True) == [("aaaa.json", submission)]
+    assert not verdict.called
