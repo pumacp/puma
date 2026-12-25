@@ -28,8 +28,8 @@ Or directly from the host if Ollama is installed:
 ollama pull llama3.2:3b
 ```
 
-> **Note.** `puma` itself never pulls models; the `puma models` sub-group is
-> read-only (`list` / `show` / `recommended`). Pulling is delegated to the
+> **Note.** `puma` itself never pulls models; the `puma models` sub-group
+> inspects them (`list` / `show` / `recommended`) and deletes them (`rm`). Pulling is delegated to the
 > Ollama CLI for a single source of truth.
 
 Check it is available:

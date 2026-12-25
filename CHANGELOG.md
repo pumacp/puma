@@ -20,6 +20,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - `puma share-results` adds `<submission_id>.predictions.jsonl` to the pull request, so
   that PUMA Community can recompute the hash and the metrics. The file holds instance
   ids, labels, confidences and prompt hashes, not the text of the issues.
+### Added
+- `puma models rm` deletes local Ollama models to free disk space, by name or with
+  `--all [--keep <name>]`, after showing their size and asking for confirmation.
 
 ### Infrastructure
 - `.githooks/commit-msg` matches attribution trailers case-insensitively, so `Co-Authored-By:` no longer passes through; it also strips "Generated with …" assistant footers and runs on GNU and BSD systems.

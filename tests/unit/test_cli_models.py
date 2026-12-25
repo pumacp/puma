@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import httpx
 import pytest
 from typer.testing import CliRunner
 
 from puma.cli import app
-from puma.models.client import LocalModel, ModelNotFound, OllamaUnreachable
+from puma.models.client import (
+    LocalModel,
+    ModelNotFound,
+    OllamaUnreachable,
+    delete_local_model,
+)
 
 runner = CliRunner()
 
@@ -106,3 +112,50 @@ class TestModelsCli:
         )
         assert runner.invoke(app, ["--theme", "green", "models", "recommended"]).exit_code == 0
         assert seen == {"list": "green", "show": "green", "recommended": "green"}
+
+
+@pytest.mark.unit
+class TestModelsRm:
+    @pytest.fixture
+    def deleted(self, monkeypatch) -> list[str]:
+        names: list[str] = []
+        monkeypatch.setattr("puma.models.client.list_local_models", lambda **k: _models())
+        monkeypatch.setattr(
+            "puma.models.client.delete_local_model", lambda endpoint, name: names.append(name)
+        )
+        return names
+
+    def rm(self, *args: str, answer: str | None = None):
+        return runner.invoke(app, ["models", "rm", *args], env=_WIDE, input=answer)
+
+    def test_deletes_only_after_confirmation(self, deleted):
+        assert self.rm("mistral:7b", answer="n\n").exit_code == 0
+        assert deleted == []
+        assert self.rm("mistral:7b", answer="y\n").exit_code == 0
+        assert deleted == ["mistral:7b"]
+
+    def test_all_except_the_kept_model(self, deleted):
+        assert self.rm("--all", "--keep", "qwen2.5:3b", "--yes").exit_code == 0
+        assert deleted == ["mistral:7b"]
+
+    def test_unknown_name_deletes_nothing(self, deleted):
+        assert self.rm("mistral:7b", "ghost:1b", "--yes").exit_code == 1
+        assert self.rm("--all", "--keep", "ghost:1b", "--yes").exit_code == 1
+        assert deleted == []
+
+    def test_ambiguous_arguments_are_rejected(self, deleted):
+        for args in ([], ["mistral:7b", "--all"], ["mistral:7b", "--keep", "qwen2.5:3b"]):
+            assert self.rm(*args, "--yes").exit_code == 2
+        assert deleted == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("status", "error"), [(404, ModelNotFound), (500, OllamaUnreachable)])
+def test_delete_local_model_maps_http_errors(monkeypatch, status, error):
+    def fake(method, url, json, timeout):
+        assert (method, url, json) == ("DELETE", "http://x/api/delete", {"name": "m:1b"})
+        return httpx.Response(status, request=httpx.Request(method, url))
+
+    monkeypatch.setattr(httpx, "request", fake)
+    with pytest.raises(error):
+        delete_local_model("http://x/", "m:1b")

@@ -235,8 +235,9 @@ useful top-level commands:
 
 - `puma preflight` — detect hardware capabilities and select an execution
   profile.
-- `puma models` — read-only sub-group inspecting the models Ollama already
-  has locally (`list` / `show <name>` / `recommended`). Pulling is delegated
+- `puma models` — inspects the models Ollama already has locally
+  (`list` / `show <name>` / `recommended`) and deletes them to free disk
+  space (`rm <name>`, or `rm --all`). Pulling is delegated
   to `ollama pull <tag>` (or `docker compose exec puma_ollama ollama pull
   <tag>` in the Compose flow).
 - `puma run` — execute a benchmark for a given scenario / model / strategy.
