@@ -23,6 +23,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - `puma models rm` deletes local Ollama models to free disk space, by name or with
   `--all [--keep <name>]`, after showing their size and asking for confirmation.
+### Added
+- `puma community reproduce <submission>` runs a random sample of a published submission
+  again and compares the answers, to detect invented predictions.
 
 ### Infrastructure
 - `.githooks/commit-msg` matches attribution trailers case-insensitively, so `Co-Authored-By:` no longer passes through; it also strips "Generated with …" assistant footers and runs on GNU and BSD systems.

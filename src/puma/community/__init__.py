@@ -53,6 +53,7 @@ from puma.community.integrity import (
 )
 from puma.community.pull_cli import pull
 from puma.community.ratelimit import LocalRateLimiter
+from puma.community.reproduce_cli import reproduce
 from puma.community.runs_query import (
     ShareableRunSummary,
     get_run_summary,
@@ -119,6 +120,7 @@ __all__ = [
     "list_shareable_runs",
     "mask_token",
     "pull",
+    "reproduce",
     "save_dry_run",
     "sweep_pii",
     "validate",

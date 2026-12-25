@@ -182,6 +182,7 @@ local publication surface.
 | `puma community pull` | Download submissions and consolidate to a chosen format. |
 | `puma community validate <file>` | Validate submission JSON files against the schema. |
 | `puma community verify-hash <submission> --predictions <jsonl>` | Recompute the predictions hash locally and compare to the declared value. |
+| `puma community reproduce <submission>` | Run a random sample of its predictions again (20 by default) and compare the answers. Exit code 0 reproduced, 1 not reproduced, 2 not checked. |
 | `puma community status` | Show local status (auth, last submission, configured channels). |
 | `puma community channels` | List the distribution channels (mirrors + notifiers) and their local config. |
 
