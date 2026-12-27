@@ -99,6 +99,12 @@ def _result_from_json(raw: dict[str, Any]) -> GenerationResult:
     )
 
 
+def _full_name(model: str) -> str:
+    """Return the name that Ollama lists for ``model``, which it accepts in shorter forms."""
+    name = model.lower().removeprefix("registry.ollama.ai/").removeprefix("library/")
+    return name if ":" in name.rsplit("/", 1)[-1] else f"{name}:latest"
+
+
 class OllamaClient:
     """Synchronous and asynchronous Ollama client with retry logic."""
 
@@ -171,6 +177,28 @@ class OllamaClient:
                 raise
 
         raise RuntimeError(f"Ollama request failed after {self.retries} retries") from last_exc
+
+    def unload(self, model: str, wait_s: float = 30.0) -> None:
+        """Take ``model``, and no other one, out of memory and wait until it is gone.
+
+        Raises ``TimeoutError`` if it is still loaded after ``wait_s``, which happens
+        while someone else is using it, and ``httpx.HTTPError`` if Ollama refuses.
+        """
+        with httpx.Client(timeout=self.timeout_s) as client:
+            url = f"{self.base_url}/api/generate"
+            client.post(
+                url, json={"model": model, "keep_alive": 0, "stream": False}
+            ).raise_for_status()
+            deadline = time.monotonic() + wait_s
+            while True:
+                response = client.get(f"{self.base_url}/api/ps")
+                response.raise_for_status()
+                loaded = {_full_name(m["name"]) for m in response.json().get("models") or []}
+                if _full_name(model) not in loaded:
+                    return
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"{model} is still loaded after {wait_s:g} s")
+                time.sleep(0.2)
 
     async def generate(
         self,

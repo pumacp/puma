@@ -24,7 +24,7 @@ from puma.community.integrity import compute_predictions_hash
 from puma.models.client import OllamaUnreachable
 from puma.orchestrator import runner as runner_module
 from puma.orchestrator.journal import ResumeError, RunJournal, journal_path, unfinished_runs
-from puma.orchestrator.runner import Runner
+from puma.orchestrator.runner import MODEL_START_PROMPT, Runner
 from puma.orchestrator.runspec import RunSpec
 
 REPO = Path(__file__).parents[2]
@@ -48,22 +48,30 @@ class FakeOllama:
         self.version = "0.21.0"
         self.digests = {"a:1b": "a" * 64, "b:1b": "b" * 64}
         self.prompts: list[tuple[str, str]] = []
+        self.log: list[tuple[str, str]] = []  # everything, with the model that receives it
+        self.loaded: dict[str, str | None] = {}  # model -> first text since it was loaded
+        self.state_matters = False  # the answer depends on that first text, as in Ollama
+        self.unload_status = 200
+        self.stays_loaded = False
         self.before_answer = lambda: None
         self.down = False  # accepts connections and closes them without an answer
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
-            def _send(self, body: dict) -> None:
+            def _send(self, body: dict, status: int = 200) -> None:
                 if fake.down:
                     self.close_connection = True
                     return
                 data = json.dumps(body).encode()
-                self.send_response(200)
+                self.send_response(status)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
 
             def do_GET(self) -> None:
+                if self.path == "/api/ps":
+                    self._send({"models": [{"name": n} for n in fake.loaded]})
+                    return
                 models = [{"name": n, "digest": d} for n, d in fake.digests.items()]
                 self._send({"version": fake.version, "models": models})
 
@@ -72,9 +80,23 @@ class FakeOllama:
                 if self.path == "/api/show":
                     self._send({"details": {}})
                     return
-                fake.prompts.append((body["model"], body["prompt"]))
+                model, prompt = body["model"], body.get("prompt", "")
+                if not prompt:
+                    assert body["keep_alive"] == 0
+                    fake.log.append(("unload", model))
+                    if fake.unload_status == 200 and not fake.stays_loaded:
+                        fake.loaded.pop(model, None)
+                    self._send({"done_reason": "unload"}, fake.unload_status)
+                    return
+                fake.log.append((prompt, model))
+                first = fake.loaded.setdefault(model, prompt)
+                if prompt == MODEL_START_PROMPT:
+                    self._send({"response": "x", "prompt_eval_count": 30, "eval_count": 1})
+                    return
+                fake.prompts.append((model, prompt))
                 fake.before_answer()
-                digest = hashlib.sha256((body["model"] + body["prompt"]).encode()).digest()
+                state = first if fake.state_matters else ""
+                digest = hashlib.sha256((model + prompt + state).encode()).digest()
                 label = LABELS[digest[0] % len(LABELS)]
                 lp = -digest[1] / 97
                 top = [{"token": label, "logprob": lp}, {"token": "Minor", "logprob": lp - 1.1}]
