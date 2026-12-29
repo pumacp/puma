@@ -17,7 +17,8 @@ try:
 except ImportError:  # Windows: two processes on the same run are not detected.
     fcntl = None  # type: ignore[assignment]
 
-FORMAT = 1
+# Format 1 has no "model_start" entries: its runs did not reload the model.
+FORMAT = 2
 
 
 class ResumeError(ValueError):
@@ -36,6 +37,8 @@ class RunJournal:
         self._file = open(path, mode, encoding="utf-8", newline="\n")  # noqa: SIM115
         self.header: dict[str, Any] = {}
         self.predictions: list[dict[str, Any]] = []
+        # One entry per time that a model was reloaded before asking it anything.
+        self.model_starts: list[dict[str, Any]] = []
         # One entry per execution of the run; None until its energy is known.
         self.segments: list[dict[str, Any] | None] = []
         if fcntl is not None:
@@ -79,10 +82,17 @@ class RunJournal:
                 self.header = entry
             elif kind == "prediction":
                 self.predictions.append(entry)
+            elif kind == "model_start":
+                self.model_starts.append(entry)
             elif kind == "start":
                 self.segments.append(None)
             elif kind == "stop" and self.segments:
                 self.segments[-1] = entry["energy"]
+        if self.header.get("format") == 1:
+            raise ResumeError(
+                f"Run {self.path.stem} was started by a PUMA version that did not reload the "
+                "model first, so its answers cannot be mixed with new ones. Start it again."
+            )
         if self.header.get("format") != FORMAT:
             raise ResumeError(f"The saved progress in {self.path} cannot be read.")
         self._file.seek(0)
@@ -101,6 +111,10 @@ class RunJournal:
     def stop_segment(self, energy: dict[str, Any] | None) -> None:
         self.segments[-1] = energy
         self._write({"type": "stop", "energy": energy})
+
+    def add_model_start(self, entry: dict[str, Any]) -> None:
+        self.model_starts.append(entry)
+        self._write({"type": "model_start", **entry})
 
     def add_prediction(self, entry: dict[str, Any]) -> None:
         self.predictions.append(entry)

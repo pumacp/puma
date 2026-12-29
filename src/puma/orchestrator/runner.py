@@ -29,6 +29,12 @@ logger = structlog.get_logger(__name__)
 
 RESULTS_ROOT = Path("results")
 
+# Some answers depend on the first text that Ollama receives after loading a model, so
+# every model is reloaded and given this one. Any change here can change the answers:
+# change MODEL_START too, which is stored with the run.
+MODEL_START_PROMPT = "ok"
+MODEL_START = "fixed-v1"
+
 
 class Runner:
     """Execute a RunSpec end-to-end and persist results to SQLite + results/<run_id>/."""
@@ -189,6 +195,10 @@ class Runner:
                     emissions_data = SimpleNamespace(**total) if total else None
                     measurement["energy_complete"] = total is not None
         measurement |= _describe_measurement(tracking_mode, emissions_data)
+        if self._journal is not None:
+            measurement |= _describe_model_starts(
+                self._journal.model_starts, in_energy=emissions_data is not None
+            )
 
         duration_s = time.time() - start_wall
         metrics = self._compute_metrics(predictions)
@@ -412,6 +422,54 @@ class Runner:
             ),
         )
 
+    def _start_model(self, client: OllamaClient, model: str) -> None:
+        """Reload ``model`` and send it a fixed text, so that every run starts alike.
+
+        The text is not a prediction and does not count in the latency. Its time and
+        tokens are stored with the run, and its energy is part of the total. When the
+        model cannot be reloaded the run goes on, and is stored as ``uncontrolled``.
+        """
+        t0 = time.time()
+        problem: Exception | None = None
+        tokens_in = tokens_out = 0
+        try:
+            client.unload(model)
+        except Exception as exc:
+            self._stop_if_ollama_is_down(exc)
+            problem = exc
+        try:
+            result = retry_call(
+                lambda: client.generate_sync(
+                    model=model,
+                    prompt=MODEL_START_PROMPT,
+                    temperature=0.0,
+                    seed=self.spec.inference.seed,
+                    max_tokens=1,
+                ),
+                self._retry_policy,
+            )
+            tokens_in, tokens_out = result.prompt_eval_count, result.eval_count
+        except Exception as exc:
+            self._stop_if_ollama_is_down(exc)
+            problem = problem or exc
+        if problem is not None:
+            logger.warning(
+                "run.model_not_reloaded",
+                model=model,
+                error=f"{type(problem).__name__}: {problem}",
+                effect="some answers may differ from those of other runs",
+            )
+        if self._journal is not None:
+            self._journal.add_model_start(
+                {
+                    "model": model,
+                    "reloaded": problem is None,
+                    "ms": round((time.time() - t0) * 1000),
+                    "tokens_in": tokens_in,
+                    "tokens_out": tokens_out,
+                }
+            )
+
     def _stop_if_ollama_is_down(self, exc: Exception) -> None:
         """Raise ``OllamaUnreachable`` if a question failed because the server is down.
 
@@ -531,6 +589,7 @@ class Runner:
 
             for model in self.spec.models:
                 client = client_for_model(model, base_url=self.ollama_host)
+                started = self.dry_run
                 for strategy_name in self.spec.adaptation.strategy:
                     strategy = get_strategy(strategy_name)
                     for row in rows:
@@ -565,6 +624,9 @@ class Runner:
                                     )
                                 output = {k: v for k, v in entry.items() if k not in position}
                             else:
+                                if not started:
+                                    self._start_model(client, model)
+                                    started = True
                                 output = self._predict(client, scenario, model, prompt)
                                 if self._journal is not None:
                                     self._journal.add_prediction(position | output)
@@ -902,6 +964,24 @@ def _describe_measurement(tracking_mode: str | None, emissions_data: Any) -> dic
     if isinstance(country, str) and re.fullmatch(r"[A-Z]{3}", country):
         measurement["emissions_country_iso"] = country
     return measurement
+
+
+def _describe_model_starts(starts: list[dict[str, Any]], *, in_energy: bool) -> dict[str, Any]:
+    """Return how the models were started, for ``ProfileSnapshot.extra``.
+
+    Runs without ``model_start`` are older than the reload of the model.
+    """
+    if not starts:
+        return {}
+    described: dict[str, Any] = {
+        "model_start": MODEL_START if all(s["reloaded"] for s in starts) else "uncontrolled",
+        "model_start_count": len(starts),
+    }
+    for name in ("ms", "tokens_in", "tokens_out"):
+        described[f"model_start_{name}"] = sum(s[name] for s in starts)
+    if in_energy:
+        described["model_start_in_energy"] = True
+    return described
 
 
 def _add_profile_snapshot(

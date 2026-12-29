@@ -13,7 +13,7 @@ import httpx
 import pytest
 
 from puma.community.integrity import export_predictions_jsonl
-from puma.orchestrator.runner import Runner
+from puma.orchestrator.runner import MODEL_START_PROMPT, Runner
 from puma.orchestrator.runspec import RunSpec
 from puma.runtime.client import GenerationResult
 from puma.storage.db import session_scope
@@ -37,9 +37,13 @@ class _FakeClient:
         self.calls = 0
         self.fail_first = fail_first
 
+    def unload(self, model: str) -> None:
+        pass
+
     def generate_sync(self, **kwargs) -> GenerationResult:
-        self.calls += 1
-        if self.calls <= self.fail_first:
+        is_question = kwargs["prompt"] != MODEL_START_PROMPT
+        self.calls += is_question
+        if is_question and self.calls <= self.fail_first:
             raise httpx.TimeoutException("forced transient")
         return GenerationResult(
             model=kwargs["model"],
