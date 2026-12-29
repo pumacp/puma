@@ -179,6 +179,7 @@ class Runner:
 
         measurement: dict[str, Any] = {}
         if self._journal is not None:
+            measurement |= _describe_digests(self._journal.header["digests"])
             self._save_energy(emissions_data, tracking_mode)
             segments = self._journal.segments
             if len(segments) > 1:
@@ -352,6 +353,7 @@ class Runner:
         for model, digest in now["digests"].items():
             saved = before["digests"].get(model)
             if saved is None or digest is None:
+                before["digests"][model] = None  # nothing proves that it is the same model
                 logger.warning("run.resume_digest_unknown", run_id=self.run_id, model=model)
             elif saved != digest:
                 changed.append(f"{model}: {saved[:12]} before, {digest[:12]} now")
@@ -887,6 +889,15 @@ def _resolve_runner_puma_version() -> str:
         return version("puma-cp")
     except PackageNotFoundError:
         return "0.0.0-unknown"
+
+
+def _describe_digests(digests: dict[str, str | None]) -> dict[str, str]:
+    """Return the digest that Ollama gave for each model when the run started.
+
+    ``ProfileSnapshot.extra`` is flat, so each model has its key: ``model_digest.<tag>``.
+    A tag such as ``qwen2.5:3b`` can point to another model later; the digest cannot.
+    """
+    return {f"model_digest.{model}": digest or "unknown" for model, digest in digests.items()}
 
 
 def _describe_measurement(tracking_mode: str | None, emissions_data: Any) -> dict[str, str]:
