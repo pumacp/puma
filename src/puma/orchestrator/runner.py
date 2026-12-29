@@ -258,7 +258,12 @@ class Runner:
                 duration_s=duration_s,
                 emissions_data=emissions_data,
             )
-        return {"run_id": self.run_id, "metrics": metrics, "n_predictions": len(predictions)}
+        return {
+            "run_id": self.run_id,
+            "metrics": metrics,
+            "n_predictions": len(predictions),
+            "request_errors": [p["request_error"] for p in predictions if p.get("request_error")],
+        }
 
     def _emit_summary(
         self,
@@ -495,6 +500,7 @@ class Runner:
         self, client: OllamaClient, scenario: Scenario, model: str, prompt: str
     ) -> dict[str, Any]:
         """Ask the model once and parse its answer."""
+        request_error: str | None = None
         if self.dry_run:
             raw_response = "[dry-run]"
             latency_ms = 0.0
@@ -521,6 +527,7 @@ class Runner:
                     attempts=self._retry_policy.max_attempts,
                     error=str(exc),
                 )
+                request_error = str(exc) or type(exc).__name__
                 raw_response = ""
                 latency_ms = (time.time() - t0) * 1000
                 tokens_in = tokens_out = 0
@@ -551,6 +558,7 @@ class Runner:
             "latency_ms": latency_ms,
             "tokens_in": tokens_in,
             "tokens_out": tokens_out,
+            "request_error": request_error,
         }
 
     def _execute_inferences(self, results_dir: Path) -> list[dict[str, Any]]:
