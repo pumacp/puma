@@ -104,3 +104,29 @@ def test_list_runs_json_output_valid(tmp_path: Path) -> None:
     assert isinstance(data, list)
     assert len(data) == 2
     assert {"run_id", "started_at"}.issubset(data[0].keys())
+
+
+@pytest.mark.unit
+def test_list_runs_shows_the_mae_that_the_runner_stores(tmp_path: Path) -> None:
+    import json
+
+    db = tmp_path / "tiny.db"
+    _make_db(db, n_runs=1)
+    con = sqlite3.connect(db)
+    con.execute(
+        "INSERT INTO metrics (run_id, metric_name, value) SELECT run_id, 'mae', 5.715 FROM runs"
+    )
+    con.commit()
+    con.close()
+    (record,) = json.loads(CliRunner().invoke(app, ["list-runs", "--db", str(db), "--json"]).stdout)
+    assert record["mae_sp"] == 5.715
+    assert list(record) == [
+        "run_id",
+        "profile",
+        "started_at",
+        "finished_at",
+        "status",
+        "f1_macro",
+        "mae_sp",
+        "parse_failure_rate",
+    ]
