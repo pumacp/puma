@@ -25,6 +25,10 @@ class TestParseStoryPoints:
     def test_rounding_to_fibonacci(self):
         assert parse_story_points("4") == 3  # closest to 3 or 5; 4 is equidistant — min picks 3
 
+    def test_first_number_is_the_answer(self):
+        assert parse_story_points("5 points, not 13") == 5.0
+        assert parse_story_points("Between 3 and 8") == 3.0
+
     def test_invalid_returns_none(self):
         assert parse_story_points("not a number") is None
         assert parse_story_points("abc") is None
