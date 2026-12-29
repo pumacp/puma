@@ -10,7 +10,7 @@ import streamlit as st
 
 from puma.dashboard.components import download_csv_button, fig_to_bytes
 from puma.dashboard.data import load_predictions_with_gold
-from puma.dashboard.views._base import selected_runs
+from puma.dashboard.views._base import keep_runs_apart, selected_runs
 from puma.metrics.fairness import perturbation_disparity
 
 
@@ -36,6 +36,8 @@ def render() -> None:
         )
         return
 
+    preds = keep_runs_apart(preds)
+    pert_rows = preds[preds["perturbation"].notna()]
     rows: list[dict[str, Any]] = []
     for model in sorted(preds["model"].dropna().unique()):
         base = preds[(preds["model"] == model) & preds["perturbation"].isna()]
