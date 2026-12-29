@@ -197,6 +197,19 @@ def load_sustainability(db_path: Path = _DEFAULT_DB) -> pd.DataFrame:
     return out
 
 
+def mixed_runs(db_path: Path = _DEFAULT_DB) -> set[str]:
+    """Return the runs with several models or strategies, which have one metric for all."""
+    if not db_path.exists():
+        return set()
+    with _engine(db_path).connect() as conn:
+        rows = pd.read_sql(
+            "SELECT run_id FROM (SELECT DISTINCT run_id, model, strategy FROM predictions) "
+            "GROUP BY run_id HAVING COUNT(*) > 1",
+            conn,
+        )
+    return set(rows["run_id"])
+
+
 _MULTI_MODEL_COLUMNS = [
     "f1_macro",
     "mae",

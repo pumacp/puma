@@ -7,7 +7,13 @@ import streamlit as st
 
 from puma.dashboard.components import empty_filtered_state, metric_card
 from puma.dashboard.data import load_predictions, load_sustainability
-from puma.dashboard.views._base import DB_PATH, no_data, selected_models, selected_runs
+from puma.dashboard.views._base import (
+    DB_PATH,
+    no_data,
+    selected_models,
+    selected_runs,
+    warn_mixed_runs,
+)
 
 
 def _friendly_run_label(row: pd.Series) -> str:
@@ -39,6 +45,8 @@ def render() -> None:
     if sus.empty:
         empty_filtered_state("Overview")
         return
+
+    warn_mixed_runs(sus["run_id"], DB_PATH)
 
     st.subheader("Cohort summary")
     cols = st.columns(4)
