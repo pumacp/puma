@@ -37,6 +37,7 @@ from puma.community.github_client import (
 )
 from puma.community.publish import (
     PREDICTIONS_NOTICE,
+    metrics_notice,
     open_submission_pr,
     predictions_text,
     save_predictions_beside,
@@ -205,6 +206,7 @@ def _show_consent_panel(
     dry_run: bool,
     alias: str,
     theme: Theme | None = None,
+    notice: str | None = None,
 ) -> None:
     t = theme or get_theme(None)
     metrics = payload["metrics"]
@@ -227,7 +229,7 @@ def _show_consent_panel(
         f"strategy        : {summary.strategy}\n"
         f"n_instances     : {payload['run_metadata']['n_instances']}\n"
         f"country         : {payload['sustainability']['country_iso']}\n"
-        f"metrics:\n{metric_text}\n\n"
+        f"metrics:\n{metric_text}\n" + (f"Warning: {notice}\n" if notice else "") + "\n"
         f"Action: {action}"
     )
     console.print(
@@ -310,6 +312,7 @@ def share_results(
                 submitter=_build_submitter(alias),
                 session=session,
             )
+            notice = metrics_notice(session, summary.run_id, submission.metrics.model_dump())
     except (
         UnknownScenarioError,
         UnknownStrategyError,
@@ -331,7 +334,7 @@ def share_results(
         raise typer.Exit(code=1)
 
     # Step 5 — consent
-    _show_consent_panel(payload, summary, dry_run=dry_run, alias=alias, theme=theme)
+    _show_consent_panel(payload, summary, dry_run=dry_run, alias=alias, theme=theme, notice=notice)
     if not yes:
         confirmed = typer.confirm("Proceed?", default=False)
         if not confirmed:

@@ -202,6 +202,7 @@ def run(
     """Execute a benchmark run-spec."""
     from rich.console import Console
 
+    from puma.metrics.coverage import run_metrics_notice
     from puma.orchestrator.journal import ResumeError, unfinished_runs
     from puma.orchestrator.runner import Runner
     from puma.orchestrator.runspec import RunSpec
@@ -263,6 +264,10 @@ def run(
         for k, v in summary.get("metrics", {}).items():
             if isinstance(v, int | float):
                 typer.echo(f"  {k}: {v:.4f}")
+        if not dry_run and (notice := run_metrics_notice(summary.get("metrics", {}))):
+            err_console.print(
+                f"Warning: {notice}", style=theme.warning, markup=False, soft_wrap=True
+            )
     except KeyboardInterrupt as exc:
         show_unfinished()
         raise typer.Exit(130) from exc

@@ -41,6 +41,7 @@ from puma.community.github_client import (
 from puma.community.integrity import IntegrityError
 from puma.community.publish import (
     PREDICTIONS_NOTICE,
+    metrics_notice,
     open_submission_pr,
     predictions_text,
     save_predictions_beside,
@@ -262,6 +263,10 @@ def _render_consent() -> None:
         metric_cols[2].metric("ECE", f"{metrics['ece']:.4f}")
     if metrics.get("accuracy") is not None:
         metric_cols[0].metric("Accuracy", f"{metrics['accuracy']:.4f}")
+    with session_scope() as session:
+        notice = metrics_notice(session, run_id, metrics)
+    if notice:
+        st.warning(notice)
 
     st.markdown("**Sustainability**")
     sus_cols = st.columns(2)
