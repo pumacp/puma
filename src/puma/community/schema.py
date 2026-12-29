@@ -272,12 +272,9 @@ class Submission(BaseModel):
     submission_id: UUID = Field(default_factory=uuid4)
     submitted_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     submitter: Submitter
-    # ``puma_version`` validates semver format only. The builder (Prompt 3) populates
-    # it from the git tag (``git describe --tags --abbrev=0``) or from
-    # ``ProfileSnapshot.puma_version`` recorded at run time, never from
-    # ``pyproject.toml.version`` (which currently disagrees with the latest tag and
-    # with ``src/puma/__init__.py.__version__``; see RT3 in
-    # ``docs/community/risk-register.md``).
+    # ``puma_version`` validates semver format only. The builder populates it from
+    # ``ProfileSnapshot.puma_version``, recorded at run time, and only falls back to the
+    # git tag or the installed package when the run has no recorded version.
     puma_version: str = Field(pattern=r"^\d+\.\d+\.\d+(-[a-zA-Z0-9\.]+)?$")
     run_metadata: RunMetadata
     hardware_profile: HardwareProfile

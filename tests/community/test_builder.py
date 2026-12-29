@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
+from importlib.metadata import PackageNotFoundError
 from types import SimpleNamespace
 
 import pytest
@@ -23,6 +25,7 @@ from puma.community.builder import (
     list_shareable_runs,
 )
 from puma.community.schema import Submission
+from puma.community.validator import validate_submission_dict
 from puma.storage.models import ProfileSnapshot, Run
 from tests.community.conftest import add_full_run
 
@@ -108,18 +111,62 @@ def test_pii_in_notes_raises_with_pattern_names(populated_db, valid_submitter):
     assert "email" in exc.value.patterns
 
 
-def test_build_uses_resolved_puma_version_from_git_tag(populated_db, valid_submitter, monkeypatch):
-    def fake_run(*args, **kwargs):
-        return SimpleNamespace(returncode=0, stdout="v9.9.9\n", stderr="")
+def _declared_version(session_factory, submitter, monkeypatch, *, recorded, tag, installed) -> str:
+    """Share run-A, recorded with one version, from a copy with another tag and package."""
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    def fake_git(*args, **kwargs):
+        return SimpleNamespace(returncode=0 if tag else 128, stdout=f"{tag}\n", stderr="")
+
+    def fake_version(name):
+        if installed is None:
+            raise PackageNotFoundError(name)
+        return installed
+
+    monkeypatch.setattr(subprocess, "run", fake_git)
+    monkeypatch.setattr(builder_mod, "version", fake_version, raising=False)
     builder_mod._resolve_puma_version_from_git.cache_clear()
-
-    with populated_db() as session:
-        submission = build_submission_from_run(
-            run_id="run-A", submitter=valid_submitter, session=session
+    with session_factory() as session:
+        session.execute(
+            update(ProfileSnapshot)
+            .where(ProfileSnapshot.run_id == "run-A")
+            .values(puma_version=recorded)
         )
-    assert submission.puma_version == "9.9.9"
+        session.commit()
+        submission = build_submission_from_run(run_id="run-A", submitter=submitter, session=session)
+    payload = json.loads(submission.model_dump_json())
+    validate_submission_dict(payload)
+    return payload["puma_version"]
+
+
+@pytest.mark.parametrize(
+    ("recorded", "tag", "installed", "declared"),
+    [
+        # The version that made the run wins over the copy that shares it.
+        ("4.1.0", "v4.0.0", "4.0.1", "4.1.0"),
+        ("3.1.0", "v9.9.9", "9.9.9", "3.1.0"),
+        # Releases before 4.0.0 recorded a constant: the real version is not known.
+        ("2.0.0-dev", "v9.9.9", "9.9.9", "0.0.0-unknown"),
+        # Nothing recorded: the tag, then the installed package.
+        (None, "v9.9.9", "8.8.8", "9.9.9"),
+        ("0.0.0-unknown", "v9.9.9", "8.8.8", "9.9.9"),
+        ("0.0.0-unknown", None, "8.8.8", "8.8.8"),
+        ("0.0.0-unknown", None, None, "0.0.0-unknown"),
+    ],
+)
+def test_build_declares_the_version_that_made_the_run(
+    populated_db, valid_submitter, monkeypatch, recorded, tag, installed, declared
+):
+    assert (
+        _declared_version(
+            populated_db,
+            valid_submitter,
+            monkeypatch,
+            recorded=recorded,
+            tag=tag,
+            installed=installed,
+        )
+        == declared
+    )
 
 
 def test_translate_scenario_estimation_to_effort():
@@ -202,28 +249,6 @@ def test_list_shareable_runs_filters_excluded_models(populated_db):
     run_ids = {row["run_id"] for row in rows}
     assert "run-kimi" not in run_ids
     assert "run-qwen3" not in run_ids
-
-
-def test_build_falls_back_to_unknown_when_git_and_snapshot_fail(
-    populated_db, valid_submitter, monkeypatch
-):
-    def failing_run(*args, **kwargs):
-        return SimpleNamespace(returncode=128, stdout="", stderr="fatal")
-
-    monkeypatch.setattr(subprocess, "run", failing_run)
-    builder_mod._resolve_puma_version_from_git.cache_clear()
-
-    with populated_db() as session:
-        session.execute(
-            update(ProfileSnapshot)
-            .where(ProfileSnapshot.run_id == "run-A")
-            .values(puma_version=None)
-        )
-        session.commit()
-        submission = build_submission_from_run(
-            run_id="run-A", submitter=valid_submitter, session=session
-        )
-    assert submission.puma_version == "0.0.0-unknown"
 
 
 def test_unknown_scenario_in_runspec_raises(populated_db, valid_submitter):

@@ -15,6 +15,7 @@ import re
 import subprocess
 from collections.abc import Iterable
 from datetime import UTC, datetime
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -78,6 +79,8 @@ _SEMVER_PATTERN = re.compile(r"^\d+\.\d+\.\d+(-[a-zA-Z0-9\.]+)?$")
 # The schema regex ``^\d+\.\d+\.\d+(-[a-zA-Z0-9\.]+)?$`` does not accept the
 # ``+unknown`` build-metadata form, so the fallback sentinel uses ``-unknown``.
 _VERSION_UNKNOWN = "0.0.0-unknown"
+# Every release before 4.0.0 recorded this constant, whatever its real version (D26).
+_VERSION_PLACEHOLDER = "2.0.0-dev"
 
 _SORT_FLOOR = datetime.min.replace(tzinfo=UTC)
 
@@ -209,23 +212,29 @@ def _resolve_puma_version_from_git() -> str | None:
     return match.group(1)
 
 
+def _resolve_installed_puma_version() -> str | None:
+    try:
+        return version("puma-cp")
+    except PackageNotFoundError:
+        return None
+
+
 def _resolve_puma_version(snapshot: ProfileSnapshot | None) -> str:
-    """git describe → ProfileSnapshot.puma_version → ``0.0.0-unknown``."""
-    from_git = _resolve_puma_version_from_git()
-    if from_git is not None:
-        return from_git
-    if (
-        snapshot is not None
-        and snapshot.puma_version
-        and _SEMVER_PATTERN.match(snapshot.puma_version)
-    ):
-        return snapshot.puma_version
-    log.warning(
-        "Could not resolve PUMA version from git tag or ProfileSnapshot; "
-        "using fallback sentinel %r.",
-        _VERSION_UNKNOWN,
-    )
-    return _VERSION_UNKNOWN
+    """Return the version that made the run, which may not be the one sharing it.
+
+    Without a recorded version it is a guess: the git tag, then the installed
+    package, then ``0.0.0-unknown``.
+    """
+    recorded = snapshot.puma_version if snapshot is not None else None
+    if recorded == _VERSION_PLACEHOLDER:
+        return _VERSION_UNKNOWN
+    if recorded and recorded != _VERSION_UNKNOWN and _SEMVER_PATTERN.match(recorded):
+        return recorded
+    guess = _resolve_puma_version_from_git() or _resolve_installed_puma_version()
+    if guess is None or not _SEMVER_PATTERN.match(guess):
+        guess = _VERSION_UNKNOWN
+    log.warning("The run has no recorded PUMA version; the submission declares %r.", guess)
+    return guess
 
 
 def _quantile(values: list[float], q: float) -> float:

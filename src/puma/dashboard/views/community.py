@@ -38,6 +38,13 @@ from puma.community.github_client import (
     ConflictError,
     GitHubError,
 )
+from puma.community.integrity import IntegrityError
+from puma.community.publish import (
+    PREDICTIONS_NOTICE,
+    open_submission_pr,
+    predictions_text,
+    save_predictions_beside,
+)
 from puma.community.ratelimit import LocalRateLimiter
 from puma.community.runs_query import get_run_summary, list_shareable_runs
 from puma.community.schema import Submitter
@@ -114,7 +121,7 @@ def _render_auth() -> None:
         "Run `puma auth login github` in a terminal to store a Personal Access "
         "Token, then click **Refresh** below. Alternatively, you can proceed in "
         "dry-run mode without a token: nothing is uploaded; the submission "
-        "payload is saved locally for review."
+        "and its predictions are saved locally for review."
     )
     cols = st.columns(2)
     if cols[0].button("🔄 Refresh", key="community_auth_refresh"):
@@ -262,6 +269,10 @@ def _render_consent() -> None:
     sus_cols[1].metric("Energy (kWh)", f"{sustainability['energy_kwh_total']:.4f}")
 
     st.markdown(f"**Integrity hash:** `{integrity['predictions_summary_hash'][:12]}…`")
+    st.info(
+        f"Publishing opens a public pull request with this record and {PREDICTIONS_NOTICE}. "
+        "The dry run saves the same two files on this computer."
+    )
 
     state["_pending_payload"] = payload
     state["_pending_alias"] = alias
@@ -299,12 +310,22 @@ def _render_consent() -> None:
 # ── publish state ────────────────────────────────────────────────────────────
 
 
-def _do_dry_run(payload: dict[str, Any]) -> dict[str, Any]:
+def _do_dry_run(payload: dict[str, Any], run_id: str) -> dict[str, Any]:
     path = save_dry_run(payload=payload)
-    return {"ok": True, "kind": "dry-run", "path": str(path)}
+    try:
+        with session_scope() as session:
+            predictions_path, _ = save_predictions_beside(session, run_id, path)
+    except IntegrityError as exc:
+        return {"ok": False, "kind": "dry-run", "error": f"Cannot export the predictions: {exc}"}
+    return {
+        "ok": True,
+        "kind": "dry-run",
+        "path": str(path),
+        "predictions_path": str(predictions_path),
+    }
 
 
-def _do_publish(payload: dict[str, Any], alias: str) -> dict[str, Any]:
+def _do_publish(payload: dict[str, Any], alias: str, run_id: str) -> dict[str, Any]:
     limiter = LocalRateLimiter()
     ok, reason = limiter.can_submit(submitter_alias=alias)
     if not ok:
@@ -317,15 +338,11 @@ def _do_publish(payload: dict[str, Any], alias: str) -> dict[str, Any]:
     submission_id = payload["submission_id"]
     rm = payload["run_metadata"]
     try:
-        fork_owner = client.ensure_fork()
-        branch = client.create_submission_branch(fork_owner=fork_owner, submission_id=submission_id)
-        client.write_submission_file(
-            fork_owner=fork_owner,
-            branch=branch,
-            submission_id=submission_id,
-            payload_json=json.dumps(payload, indent=2, sort_keys=True),
-            commit_message=f"data(community): add submission {submission_id}",
-        )
+        with session_scope() as session:
+            predictions_jsonl = predictions_text(session, run_id)
+    except IntegrityError as exc:
+        return {"ok": False, "kind": "publish", "error": f"Cannot export the predictions: {exc}"}
+    try:
         title = (
             f"Submission {submission_id[:12]}: {rm['scenario']} / {rm['model']} / {rm['strategy']}"
         )
@@ -336,10 +353,10 @@ def _do_publish(payload: dict[str, Any], alias: str) -> dict[str, Any]:
             f"- Strategy: `{rm['strategy']}`\n"
             f"- predictions_summary_hash: `{payload['integrity']['predictions_summary_hash']}`\n"
         )
-        result = client.open_pull_request(
-            fork_owner=fork_owner,
-            branch=branch,
-            submission_id=submission_id,
+        result = open_submission_pr(
+            client,
+            payload=payload,
+            predictions_jsonl=predictions_jsonl,
             title=title,
             body=body,
         )
@@ -364,26 +381,30 @@ def _render_publish() -> None:
     payload = state.get("_pending_payload")
     alias = state.get("_pending_alias")
     action = state.get("action_mode")
+    run_id = state.get("selected_run_id")
     last_result = state.get("last_result")
 
     if last_result is None:
-        if payload is None or action is None:
+        if payload is None or action is None or run_id is None:
             st.warning("Nothing to publish. Going back to browse.")
             _transition_to(STATE_BROWSE)
             st.rerun()
             return
         with st.spinner("Working…"):
             if action == "dry-run":
-                last_result = _do_dry_run(payload)
+                last_result = _do_dry_run(payload, run_id)
             else:
-                last_result = _do_publish(payload, alias or "anonymous")
+                last_result = _do_publish(payload, alias or "anonymous", run_id)
         state["last_result"] = last_result
         state["_pending_payload"] = None
         state["_pending_alias"] = None
 
     if last_result.get("ok"):
         if last_result["kind"] == "dry-run":
-            st.success(f"Saved dry-run submission to:\n\n`{last_result['path']}`")
+            st.success(
+                f"Saved dry-run submission to:\n\n`{last_result['path']}`\n\n"
+                f"Predictions:\n\n`{last_result['predictions_path']}`"
+            )
         else:
             st.success(
                 f"Pull request opened: [#{last_result['pr_number']}]({last_result['pr_url']})"
