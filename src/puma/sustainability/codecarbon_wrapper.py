@@ -62,8 +62,9 @@ def get_tracking_mode_and_warnings() -> tuple[str, list[str]]:
             "tracking. Falling back to tracking_mode='process' — figures "
             "are less precise than machine-mode on Linux+NVIDIA. To enable "
             "the machine path, configure passwordless sudo for "
-            "powermetrics (see docs/MACOS_NOTES.md) or run "
-            "`puma run --no-emissions` to disable tracking entirely."
+            "powermetrics (see docs/MACOS_NOTES.md) or set "
+            "`sustainability.codecarbon: false` in the run spec to disable "
+            "tracking entirely."
         )
         return "process", warnings
     return "machine", warnings

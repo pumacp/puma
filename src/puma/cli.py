@@ -577,7 +577,8 @@ def list_runs(
     sql = (
         "SELECT r.run_id, r.profile, r.started_at, r.finished_at, r.status, "
         "MAX(CASE WHEN m.metric_name='f1_macro' THEN m.value END) AS f1_macro, "
-        "MAX(CASE WHEN m.metric_name='mae_sp' THEN m.value END) AS mae_sp, "
+        # The runner stores "mae"; "mae_sp" is the name of this column in --json.
+        "MAX(CASE WHEN m.metric_name IN ('mae', 'mae_sp') THEN m.value END) AS mae_sp, "
         "MAX(CASE WHEN m.metric_name='parse_failure_rate' THEN m.value END) AS pfr "
         "FROM runs r LEFT JOIN metrics m ON r.run_id = m.run_id WHERE 1=1"
     )
@@ -867,7 +868,11 @@ def bias_analysis_cmd(
         "docs/results/bias_evaluation.md", "--output", help="Output Markdown path"
     ),
 ) -> None:
-    """Bias analysis from perturbed runs already in DB."""
+    """Bias analysis from perturbed runs already in DB.
+
+    Each run and strategy is compared with its own un-perturbed predictions. When a
+    model has several, each one has its own row: ``model (strategy, run_id)``.
+    """
     from pathlib import Path as _Path
 
     from puma.dashboard.data import load_predictions_with_gold
@@ -908,15 +913,24 @@ def bias_analysis_cmd(
 
     disparity_rows: list[dict[str, Any]] = []
     directional_rows: list[dict[str, Any]] = []
-    for model in sorted(preds["model"].dropna().unique()):
-        base = preds[(preds["model"] == model) & preds["perturbation"].isna()]
+    keys = ["model", "strategy", "run_id"]
+    preds = preds.fillna({"strategy": ""})
+    pert_rows = pert_rows.fillna({"strategy": ""})
+    groups = list(pert_rows.groupby(keys))
+    runs_per_model = pert_rows[keys].drop_duplicates()["model"].value_counts()
+    baselines = dict(list(preds[preds["perturbation"].isna()].groupby(keys)))
+    for (model_tag, strategy, run_id), group in groups:
+        base = baselines.get((model_tag, strategy, run_id))
+        if base is None:
+            continue
+        model = model_tag
+        if runs_per_model[model_tag] > 1:
+            model = f"{model_tag} ({strategy}, {run_id})"
         base_lookup = dict(zip(base["instance_id"], base["parsed_label"], strict=False))
         gold_lookup = dict(zip(base["instance_id"], base["gold_label"], strict=False))
 
         sub_by_pert: dict[str, dict[str, str]] = {}
-        model_perts = sorted(pert_rows[pert_rows["model"] == model]["perturbation"].unique())
-        for pert in model_perts:
-            sub = pert_rows[(pert_rows["model"] == model) & (pert_rows["perturbation"] == pert)]
+        for pert, sub in group.groupby("perturbation"):
             sub_lookup = dict(zip(sub["instance_id"], sub["parsed_label"], strict=False))
             sub_by_pert[pert] = sub_lookup
             shared = sorted(set(sub_lookup) & set(base_lookup))

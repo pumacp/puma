@@ -114,7 +114,7 @@ if [[ "$NATIVE_MODE" == true ]]; then
     echo ""
     echo "  Verify detection:"
     echo "    puma preflight              # expects apple-silicon-* profile"
-    echo "    puma list-ollama-models     # native Ollama models"
+    echo "    puma models list            # native Ollama models"
     echo ""
     echo "  Run a baseline:"
     echo "    puma run specs/runs/baseline_triage.yaml"
