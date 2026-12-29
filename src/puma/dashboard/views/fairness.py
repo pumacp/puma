@@ -9,7 +9,7 @@ import streamlit as st
 
 from puma.dashboard.components import download_csv_button
 from puma.dashboard.data import load_predictions_with_gold
-from puma.dashboard.views._base import selected_runs
+from puma.dashboard.views._base import keep_runs_apart, selected_runs
 from puma.metrics.fairness import perturbation_disparity
 
 GENDER_PERTURBATIONS = ["gender_swap_prefix_male", "gender_swap_prefix_female"]
@@ -38,6 +38,8 @@ def render() -> None:
         )
         return
 
+    preds = keep_runs_apart(preds, GENDER_PERTURBATIONS)
+    gender_rows = preds[preds["perturbation"].isin(GENDER_PERTURBATIONS)]
     st.subheader("Prefix vs un-perturbed baseline")
     baseline_rows: list[dict[str, Any]] = []
     directional_rows: list[dict[str, Any]] = []
