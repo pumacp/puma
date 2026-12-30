@@ -36,6 +36,8 @@ def test_run_says_over_how_many_answers_the_metrics_are(
     assert "of 40 answers" in result.stderr
     assert "of 40 answers" not in result.stdout
 
+    # Two runs in the same second have the same identifier, so they need two databases.
+    args[-1] = str(tmp_path / "dry-run.db")
     result = CliRunner().invoke(app, [*args, "--dry-run"])
     assert result.exit_code == 0, result.output
     assert "answers" not in result.stderr
