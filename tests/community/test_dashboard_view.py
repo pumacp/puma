@@ -291,17 +291,13 @@ def test_render_does_not_log_token_values(caplog, monkeypatch) -> None:
         assert fake_token not in record.getMessage()
 
 
-@pytest.mark.skipif(
-    not hasattr(__import__("streamlit"), "testing"),
-    reason="streamlit.testing.v1 not available in this environment",
-)
-def test_render_via_apptest_renders_title() -> None:
-    """If Streamlit's AppTest is available, render() must produce the expected title."""
+def test_render_via_apptest_renders_title(wizard, monkeypatch) -> None:
+    """render() must produce the expected title."""
     from streamlit.testing.v1 import AppTest
 
-    app_test = AppTest.from_function(
-        lambda: importlib.import_module("puma.dashboard.views.community").render()
-    )
+    monkeypatch.setattr(wizard, "list_shareable_runs", lambda **_: [])
+    app_test = AppTest.from_string("from puma.dashboard.views import community\ncommunity.render()")
     result = app_test.run()
+    assert not result.exception
     titles = [t.value for t in result.title]
     assert any("PUMA Community" in title for title in titles)

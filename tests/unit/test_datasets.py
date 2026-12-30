@@ -55,6 +55,16 @@ class TestJiraSample:
         s2 = jira_sample(df, n=8, seed=42)
         assert list(s1["issue_key"]) == list(s2["issue_key"])
 
+    @pytest.mark.parametrize("seed", [42, 7])
+    def test_sample_uses_the_given_seed(self, seed):
+        df = self._make_df()
+        expected = [
+            key
+            for _, group in df.groupby("priority")
+            for key in group.sample(2, random_state=seed)["issue_key"]
+        ]
+        assert list(jira_sample(df, n=8, seed=seed)["issue_key"]) == expected
+
     def test_sample_larger_than_df_returns_all(self):
         df = self._make_df()
         s = jira_sample(df, n=100, seed=42)
