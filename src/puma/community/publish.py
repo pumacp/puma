@@ -11,14 +11,28 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from puma.community.github_client import CommunityGitHubClient, SubmissionPRResult
 from puma.community.integrity import export_predictions_jsonl
+from puma.metrics.coverage import partial_metrics_notice
+from puma.storage.models import Prediction
 
 PREDICTIONS_NOTICE = (
     "the model's predictions (instance ids, labels, confidences and prompt hashes; no issue text)"
 )
+
+
+def metrics_notice(session: Session, run_id: str, metrics: dict[str, Any]) -> str | None:
+    """Say over how many answers of the run its metrics are, if some were left out."""
+    labels = session.scalars(
+        select(Prediction.parsed_label).where(
+            Prediction.run_id == run_id, Prediction.perturbation.is_(None)
+        )
+    ).all()
+    read = sum(label is not None for label in labels)
+    return partial_metrics_notice(read, len(labels), metrics)
 
 
 def predictions_text(session: Session, run_id: str) -> str:
@@ -76,6 +90,7 @@ def open_submission_pr(
 
 __all__ = [
     "PREDICTIONS_NOTICE",
+    "metrics_notice",
     "open_submission_pr",
     "predictions_text",
     "save_predictions_beside",
