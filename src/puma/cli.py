@@ -261,6 +261,15 @@ def run(
         summary = runner.run()
         typer.echo(f"\nRun complete: {summary['run_id']}")
         typer.echo(f"Predictions: {summary['n_predictions']}")
+        if errors := summary.get("request_errors"):
+            err_console.print(
+                f"Warning: {len(errors)} of {summary['n_predictions']} requests to Ollama failed "
+                "and are stored as empty answers, which the metrics leave out. "
+                f"Most frequent error: {max(errors, key=errors.count)}",
+                style=theme.warning,
+                markup=False,
+                soft_wrap=True,
+            )
         for k, v in summary.get("metrics", {}).items():
             if isinstance(v, int | float):
                 typer.echo(f"  {k}: {v:.4f}")
