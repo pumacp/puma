@@ -7,7 +7,7 @@ import streamlit as st
 
 from puma.dashboard.components import fig_to_bytes, pareto_scatter
 from puma.dashboard.data import load_sustainability
-from puma.dashboard.views._base import DB_PATH, no_data, selected_runs
+from puma.dashboard.views._base import DB_PATH, no_data, selected_runs, warn_mixed_runs
 
 
 def render() -> None:
@@ -27,6 +27,8 @@ def render() -> None:
     runs_filter = selected_runs()
     if runs_filter:
         sus = sus[sus["run_id"].isin(runs_filter)]
+
+    warn_mixed_runs(sus["run_id"], DB_PATH)
 
     valid = sus.dropna(subset=["f1_macro", "co2_g"]).copy()
     if valid.empty:

@@ -29,6 +29,8 @@ CASES = [
     ),
     (_spec(adaptation={"strategy": ["egi"]}), "egi"),
     (_spec(scenario="prioritization_jira"), "prioritization_jira"),
+    (_spec(models=["a:1b", "b:1b"]), "2 model(s) and 1 strategy(ies)"),
+    (_spec(adaptation={"strategy": ["zero-shot", "rcoif"]}), "1 model(s) and 2 strategy(ies)"),
     (_spec(repeat=3), "repeat"),
     (_spec(inference={"format": "json"}), "inference.format"),
 ]
@@ -44,15 +46,15 @@ def test_each_setting_is_reported(values, name) -> None:
 @pytest.mark.unit
 def test_several_settings_are_all_reported() -> None:
     values = _spec(adaptation={"strategy": ["zero-shot", "one-shot", "egi"]}, repeat=2)
-    assert len(spec_warnings(RunSpec(**values))) == 3
+    assert len(spec_warnings(RunSpec(**values))) == 4  # and the mix of strategies
 
 
 @pytest.mark.unit
 def test_valid_settings_give_no_warning() -> None:
-    strategies = ["zero-shot", "zero-shot-cot", "rcoif", "contextual-anchoring"]
-    for scenario in ("triage_jira", "estimation_tawos"):
-        spec = RunSpec(**_spec(scenario=scenario, adaptation={"strategy": strategies}))
-        assert spec_warnings(spec) == []
+    for strategy in ("zero-shot", "zero-shot-cot", "rcoif", "contextual-anchoring"):
+        for scenario in ("triage_jira", "estimation_tawos"):
+            spec = RunSpec(**_spec(scenario=scenario, adaptation={"strategy": [strategy]}))
+            assert spec_warnings(spec) == []
 
 
 @pytest.fixture

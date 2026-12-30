@@ -23,6 +23,12 @@ def spec_warnings(spec: RunSpec) -> list[str]:
             "scenario prioritization_jira: the correct answer is always A, "
             "so its accuracy does not measure prioritization."
         )
+    models, strategies = len(set(spec.models)), len(set(spec.adaptation.strategy))
+    if models * strategies > 1:
+        warnings.append(
+            f"the run mixes {models} model(s) and {strategies} strategy(ies): its metrics are "
+            "for all of them together. To compare them, use one run-spec for each."
+        )
     if spec.repeat > 1:
         warnings.append(f"repeat: {spec.repeat} is ignored; the spec runs once.")
     if spec.inference.format is not None:

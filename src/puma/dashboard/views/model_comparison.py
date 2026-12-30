@@ -10,7 +10,7 @@ import streamlit as st
 
 from puma.dashboard.components import download_csv_button, empty_filtered_state, fig_to_bytes
 from puma.dashboard.data import load_sustainability, metrics_pivot
-from puma.dashboard.views._base import DB_PATH, no_data, selected_runs
+from puma.dashboard.views._base import DB_PATH, no_data, selected_runs, warn_mixed_runs
 
 
 def render() -> None:
@@ -33,6 +33,8 @@ def render() -> None:
     if sus.empty:
         empty_filtered_state("Model Comparison")
         return
+
+    warn_mixed_runs(sus["run_id"], DB_PATH)
 
     sus_m = sus.dropna(subset=["model"]).copy()
 

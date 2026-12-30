@@ -13,7 +13,7 @@ import streamlit as st
 
 from puma.dashboard.components import download_csv_button
 from puma.dashboard.data import get_multi_model_results, load_predictions_with_gold
-from puma.dashboard.views._base import DB_PATH, no_data
+from puma.dashboard.views._base import DB_PATH, no_data, warn_mixed_runs
 
 # Primary metric per scenario: (metric column, label, better-direction).
 _PRIMARY: dict[str, tuple[str, str, str]] = {
@@ -65,6 +65,8 @@ def render() -> None:
         st.info("Select at least 2 models to compare.")
         return
 
+    shown = (base["dataset"] == scenario) & base["model"].isin(chosen)
+    warn_mixed_runs(base.loc[shown, "run_id"], DB_PATH)
     df = get_multi_model_results(scenario, chosen, DB_PATH)
     st.subheader(f"Comparing {len(chosen)} models on `{scenario}`")
 

@@ -7,6 +7,8 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from puma.dashboard.data import mixed_runs
+
 DB_PATH = Path("data/puma.db")
 
 
@@ -25,6 +27,16 @@ def selected_models() -> list[str]:
     """Sidebar-selected model names, or empty if the sidebar has not initialised yet."""
     models: list[str] = st.session_state.get("selected_models", [])
     return models
+
+
+def warn_mixed_runs(run_ids: pd.Series, db_path: Path) -> None:
+    """Say which of these runs have one metric for several models or strategies."""
+    mixed = sorted(set(run_ids) & mixed_runs(db_path))
+    if mixed:
+        st.warning(
+            "These runs mix several models or strategies and have one metric for all of them, "
+            "so it does not describe any single model: " + ", ".join(f"`{r}`" for r in mixed)
+        )
 
 
 def keep_runs_apart(preds: pd.DataFrame, perturbations: list[str] | None = None) -> pd.DataFrame:
