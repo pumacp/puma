@@ -312,6 +312,17 @@ def build_submission_from_run(
             f"{pair_rows}. A community submission represents a single slice."
         )
     raw_model, raw_strategy = pair_rows[0]
+    perturbed = session.scalar(
+        select(func.count(Prediction.pred_id)).where(
+            Prediction.run_id == run_id, Prediction.perturbation.is_not(None)
+        )
+    )
+    if perturbed:
+        raise IncompleteRunError(
+            f"run_id {run_id!r} has {perturbed} answer(s) to perturbed questions. PUMA Community "
+            "accepts one answer per question and would reject it. Share a run of the same "
+            "run-spec without 'perturbations'."
+        )
 
     _check_model_exclusion(raw_model)
 
